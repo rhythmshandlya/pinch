@@ -175,6 +175,9 @@ class Selection:
             self._start(best, "first" if cur is None else "previous activity finished")
             return True
         if best == cur.name:
+            if cur.renews(self):                                 # a new one of what it is answering: answer that
+                self._start(best, f"a new {cur.name} cue")
+                return True
             return False
         elapsed = self.t - self.started
         urgent = scores[best] >= 1.5 and scores[best] > scores.get(cur.name, 0) + 0.1

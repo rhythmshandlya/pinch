@@ -339,6 +339,13 @@ class ReactTouch(Activity):
             return 0.0                                      # (felt in its sleep: the mood still took it in)
         return 1.7
 
+    def renews(self, m):
+        """A new touch during the reaction to the last one (run() takes the event it answers): the reaction starts
+        over for it once the old one has had its min_s, so a tickle during the settle after a stroke gets its giggle
+        (an animal answers the latest touch; TouchHabituation still damps a repeated one)."""
+        ev = m.touch_event
+        return ev is not None and m.t - ev[1] < 1.0 and m.t - m.started >= self.min_s and self.utility(m) > 0
+
     def prepare(self, m):
         """Asleep: does this touch wake it (pinch/touch.py WakeRules counts touches, so it is asked once here)?"""
         ev = m.touch_event

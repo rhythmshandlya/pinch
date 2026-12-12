@@ -1700,3 +1700,22 @@ has a check in `robot/firmware_test.py` (now 30 checks) or `robot/selftest.py` (
       bracket at 18 deg); lifting or lowering the arms (the shoulder blocks stay); tilting the camera (what is hidden
       depends on where the lens is, not where it points); the camera 25 mm higher in place of the 8x8 ToF (clears
       the seated faces but the arms then hide the horizon: children 57 -> 30 %, people 1 m+ 40 -> 31 %).
+
+119. **React to a new touch while the previous reaction settles.**
+    - A tickle four seconds after a stroke could expire while the same activity still had top priority.
+      [Jung et al. on social touch](https://doi.org/10.3389/fict.2017.00003) distinguish individual gestures
+      and their context. Decision 92 covers the existing habituation and wake rules.
+    - `Activity.renews` defaults to false. Only `ReactTouch` restarts for an eligible fresh event, after
+      its minimum duration and only when it still wins selection. Restarting all activities could repeat
+      actions without a new cue. The regression in `tests/test_touch_nuance.py` checks the purr then giggle.
+    - In a paired diagnostic using the same 24 distinct simulated floor scenes, the stroke, tickle and
+      lift sequence passed in 0/24 before and 24/24 with these methods. One scene needed a larger physics
+      arena in both conditions. This measures response to simulated cues, not physical touch detection.
+
+120. **Use the runtime sideways stride limit in the training gait.**
+    - Decision 109 changed the stride cap. The JAX feasibility calculation omitted it, including the
+      sideways component due to turning. [Tan et al.](https://arxiv.org/abs/1804.10332) motivate matching
+      the simulated and deployed controllers. Here the NumPy reference defines the expected motion.
+    - In `crab/gait_jax.py`, apply the same per-foot scaling as `Gait.feasible_scale`. Keep the reference,
+      error tolerance and adopted policies unchanged. On `tests/test_gait_jax.py`'s 1,500 steps per gait
+      the maximum trot error fell from 0.043 to 8.1e-9 rad or less. Crawl stayed below 3.5e-9 rad.

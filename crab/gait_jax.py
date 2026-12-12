@@ -48,7 +48,8 @@ class GaitJax:
         P = self.P
         vx, vy, wz = cmd[0], cmd[1], cmd[2]
         n = self.neutral
-        need = jp.max(jp.hypot(vx - wz * n[:, 1], vy + wz * n[:, 0])) * P.duty * P.period / 2
+        # Match Gait.feasible_scale, including the lateral stride limit during turns.
+        need = jp.max(jp.hypot(vx - wz * n[:, 1], (vy + wz * n[:, 0]) / P.side_cap)) * P.duty * P.period / 2
         return jp.where(need <= P.max_step, 1.0, P.max_step / jp.maximum(need, 1e-12))
 
     def step(self, s, dt, cmd, lower=None):

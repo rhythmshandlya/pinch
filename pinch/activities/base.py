@@ -38,6 +38,11 @@ class Activity:
         """How much it wants this now (0 = not at all). Reads the mind; changes nothing."""
         return 0.0
 
+    def renews(self, m) -> bool:
+        """While it runs and is still the best choice: has a new instance of what it answers arrived (a second
+        touch during the reaction to the first), so it should start over and answer that one? Reads only."""
+        return False
+
     def run(self, m):
         yield ("wait", 1.0)
 

@@ -166,3 +166,18 @@ def test_awake_unchanged_without_zones():
     m.t += 300
     steps = _react(m, "stroke")
     assert ("face", "love") in steps and ("sound", "purr") in steps
+
+
+def test_a_tickle_during_the_stroke_reaction_gets_its_giggle():
+    """A new touch during the reaction to the last one starts it over (ReactTouch.renews): the tickle 4 s after a
+    stroke landed in the stroke's settle, went stale, and a greeting played instead (phase 5's touch scenario)."""
+    from pinch.twin import PinchSim
+    sim = PinchSim(memory=Memory(path=None))
+    sim.run(2.0)
+    t = sim.t
+    sim.touch("stroke")
+    sim.run(4.0)
+    sim.touch("tickle")
+    sim.run(4.0)
+    s = [x for tt, x in sim.sounds_played if tt > t]
+    assert s[:2] == ["purr", "giggle"], s
