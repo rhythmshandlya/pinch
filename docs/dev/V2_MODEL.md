@@ -1,5 +1,10 @@
 # The robot in the twin
 
+> **Model assumption.** The M6 fit and the modeled 0.637 N·m limit do not establish the duty rating
+> of a purchased servo. [Waveshare 33014](https://docs.waveshare.com/ST3215_Servo) lists 5 kgf·cm
+> (about 0.490 N·m) rated load at 7.4 V. Confirm the exact variant and duty definition before using
+> the numbers below for sizing. See the [engineering hold](../dev/VERIFICATION.md).
+
 Pinch's body is the v2.1 design: twelve Feetech STS3215 leg servos at 7.4 V, whose motor Rhoban's BAM project has
 *measured and published*, six STS3032 arm servos, a pill-shaped shell with a hinged face lid, and every electronic
 part where the build puts it. The simulator model is `sim/models/crab_v2.xml` (`PARAMS.model_file`). It is generated,

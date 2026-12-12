@@ -1,4 +1,4 @@
-"""Single source of truth for the order. Generates hardware/BOM.md and hardware/BOM.csv.
+"""MODEL ONLY / HOLD. Historical costs for design review. Generates hardware/BOM.md and hardware/BOM.csv.
 
     python hardware/bom.py
 
@@ -39,8 +39,8 @@ ITEMS = [
     # ================================================================ ORDER 1: servo bench
     (1, "Servos & bus", "Waveshare ST3215 serial bus servo, 7.4 V, 19.5 kg.cm (= Feetech STS3215 C001 class, 1/345)",
      TR, "WVSH0593", 2, 2399.99, "required", "in stock (no count shown)", N,
-     "Leg servo. Same speed as the C001 (0.192 s/60 deg at 7.4 V; DFRobot lists 1:345). Pick the 7.4 V variant: the listing also "
-     "holds the 12 V one. Cheaper listings are all OUT on 2026-11-24: Hubtronics Feetech ST-3215-C001 INR 1,785 and Waveshare "
+     "MODEL ONLY / HOLD. Confirm whether WVSH0593 is Waveshare 33014. The 8.4 V full pack exceeds its 7.4 V maximum. "
+     "No direct battery feed. Cheaper listings are all OUT on 2026-11-24: Hubtronics Feetech ST-3215-C001 INR 1,785 and Waveshare "
      "ST3215 7.4 V INR 2,169 (0 in stock), Evelta C001 INR 2,224.30 (sold out), robu R258500 INR 2,159 (out). "
      "Page does not say whether the price includes GST (store shows consumer prices: assumed incl.). "
      "Waveshare and DFRobot list a 4-7.4 V operating range (see BOM_CHANGE.md, open question 1)"),
@@ -50,46 +50,41 @@ ITEMS = [
      "opened), ThinkRobotics WVSH0166 INR 499.99 (its text does not mention USB-C: ask first), SmartElex copy robu R255565 INR 509"),
     (1, "Servos & bus", "Feetech STS3032 serial bus servo, 6 V, 4.5 kg.cm (arm servo; 23.2 x 12.1 x 28.5 mm, 20 g)", EV, "501-STS3032", 1,
      3327.60, "required", "25 in stock", N,
-     "The arm servo, checked before the other five are bought (ID, baud, zero, torque-limit register, plug fit on the "
-     "900 mm cable). Same bus protocol as the STS3215. 4.8-6 V: power it from the 5 V buck below, NEVER from the 7.4 V pack. "
+     "HOLD. Verify exact variant, size, plug, voltage and register map. Design window 4.8-6 V. No direct battery feed. "
      "Evelta price ex GST INR 2,820 x 1.18. The C001 listing (501-ST-3032-C001) and the SCS0009 are sold out"),
     (1, "Power", "7Semi AP64500 buck converter, 5 V 5 A (one for the bench: it feeds the arm servo; later regulator B)", EV,
      "004-BO-10188", 1, 823.64, "required", "listed (125 in stock on 11-18)", T + " price; stock " + D,
-     "The plan's bench also tests the 5 V regulator at 6-7 V input, and the arm servo needs 5 V, so one buck comes in order 1 "
-     "(order 2 then buys one more). Seller says input 7-40 V (Robocraze's listing of the same board says the same; INR 823, "
+     "HOLD. The pack goes below the module minimum. Seller says input 7-40 V (Robocraze's listing of the same board says the same; INR 823, "
      "3 left there): see BOM_CHANGE.md risk 3. No 5 A module with a datasheet minimum under 6.4 V was found on 2026-11-24"),
     (1, "Face", "Waveshare 6.25 inch 720 x 1560 IPS capacitive touch panel, HDMI (face; weigh it on the bench)", FB,
      "Waveshare 26757", 1, 6470.53, "required", "in stock", N,
-     "Bought now ONLY to weigh it: the requirement is a panel mass of at most 0.15 kg (Waveshare lists 0.30 kg, probably packed); "
-     "over that, send it back and use the 3.5 inch SPI panel (INR 2,345 Robocraze) instead. The only store with stock on "
+     "HOLD. Verify bare panel mass (target 0.15 kg), mounting, cable clearance and display driver. "
+     "The only store with stock on "
      "2026-11-24: Hubtronics INR 5,617 and robu R107352 INR 6,379 are both OUT; Tenettech's INR 6,403 was never confirmed on a page. "
      "Imported from waveshare.com (USD 65.99) it lands at about INR 9,400-11,200. Ships with an HDMI to micro-HDMI adapter. "
-     "Bought in order 1, so it is not in order 3"),
+     "Counted in group 1 only"),
     (1, "Power", "Samsung INR18650-25R 2S1P Li-ion pack, 7.4 V 2500 mAh, 8C (BMS inside)", RB, "1483665", 1, 1259.00,
      "required", "in stock", N,
-     "Bench supply AND the robot's first battery. robu's specification tab: BMS yes, 8C (20 A) continuous, output plug Amass "
-     "nylon T-plug (NOT XT60), charge lead 3-pin JST-XH, cut-off 5.8 V, about 125 g. Do not cut the plug off (soldering voids "
-     "robu's 1-year warranty): use the T-plug adapter lead below. The one review says the BMS switched off at full load: "
-     "check on the bench that it holds 10 A. The 2S2P 5000 mAh version (1483666) is OUT"),
+     "HOLD. Do not use as a bench supply or charge. robu's specification tab lists BMS, 8C (20 A) continuous, Amass "
+     "nylon T-plug, 3-pin JST-XH, cut-off 5.8 V, about 125 g. Verify ports, protection and current limits. "
+     "The 2S2P 5000 mAh version (1483666) is OUT"),
     (1, "Power", "Pro-Range ETC-30-8.4-3 charger, 2S Li-ion 8.4 V 3 A (DC 5.5x2.5 plug)", RB, "R259675", 1, 449.00,
      "required", "in stock", T,
-     "HOLD until robu answers: the pack's charge lead is a 3-pin JST-XH and its output is a T-plug, and this charger ends in a "
-     "barrel plug, so ask sales@robu.in which port charges the pack and which charger or adapter lead fits (robu's own page pairs "
-     "the pack with its 8.4 V 1 A DC-plug charger). 3 A is 1.2C: inside the 25R's rapid-charge rating (from memory of the cell sheet: UNVERIFIED). "
-     "The 2 A version (R151390) is OUT; the 1 A version SKU 1299276 INR 709 is in stock if you want a gentler one"),
+     "HOLD. No approved charger for pack 1483665. Barrel plug, charge port, current, temperature limits and termination "
+     "need written manufacturer confirmation. No adapter or alternative charger is approved."),
     (1, "Power", "SafeConnect XT-60 male 14 AWG 15 cm pigtail", RB, "6783", 1, 89.00, "required", "in stock", T,
-     "Soldered to the T-plug below: an adapter lead that gives the pack an XT60 end without cutting its own plug"),
+     "HOLD. The candidate pack uses a T-plug. No adapter is approved"),
     (1, "Power", "Amass T-plug (Deans) male + female pair (the half that mates with the pack goes on the adapter lead)", RB,
      "search 'T plug connector pair'", 1, 40.00, "required", "check", U,
-     "The pack ends in a T-plug (robu's specification tab, 2026-11-24); the listing does not say which gender, so buy a pair. "
+     "HOLD. T-plug gender and mating connector need confirmation. "
      "Price is an ESTIMATE (the old list had three pairs for INR 111)"),
     (1, "Power", "SafeConnect XT-60 female 14 AWG 15 cm pigtail", RB, "57749", 1, 74.00, "required", "in stock", T,
-     "Bench lead: to the fuse holder, then to the DC plug cable"),
+     "HOLD. No approved bench power path"),
     (1, "Power", "DC plug cable 5.5x2.1 mm male-to-male, 1 m", RB, "753433", 1, 89.00, "required", "in stock", T,
-     "Cut in half: one half plugs into the driver board's DC jack (check polarity: centre +)"),
+     "HOLD. Driver board supply, connector rating and polarity unverified"),
     (1, "Power", "15 A 32 V ATC blade fuse", RB, "R260439", 2, 19.00, "required", "in stock", T, "1 + 1 spare"),
     (1, "Power", "Medium car fuse holder, add-a-circuit type (use as ATC fuse holder)", RB, "R265459", 1, 69.00,
-     "required", "in stock", T, "Cut off the tap; solder the leads. Stand-in until a plain inline ATC holder is found"),
+     "required", "in stock", T, "HOLD. Fuse and holder suitability unverified"),
     # tools needed for the bench (not repeated in the full build: buy once)
     (1, "Tools", "YIHUA 926 temperature-controlled soldering station", RB, "1316303", 1, 1509.00, "required", "in stock",
      D, "Skip the tools you already own"),
@@ -114,19 +109,19 @@ ITEMS = [
     (2, "Brain & senses", "7Semi BNO055 9-DOF IMU breakout", RD, "ES-12149", 1, 1250.00, "required", "in stock",
      AG, "Balance + fall detection. The same 7Semi board as Evelta's 004-ES-12149 (INR 1,341.66); Robocraze INR 1,439"),
     (2, "Brain & senses", "INA219 voltage / current monitor breakout (generic CJMCU-219 class)", RD, "search 'INA219'", 1, 135.00, "required",
-     "in stock", AG, "Battery voltage for the safety stop and the pet's 'hunger'. Its shunt is replaced anyway (next row), so the "
-     "generic board does the job; the 7Semi board is INR 241.90 at Evelta and INR 240 at Robocraze"),
+     "in stock", AG, "HOLD. Discharge sensing only. This shunt cannot confirm charging. Verify board and terminals. "
+     "The 7Semi board is INR 241.90 at Evelta and INR 240 at Robocraze"),
     (2, "Power", "0.002 ohm 2512 current-sense resistor, 1 W (for the INA219)", MO, "search '2 mohm 2512 1 W current sense'", 2,
      350.00, "required", "check", U,
-     "Replaces the INA219 board's 0.1 ohm shunt: that one clips at 3.2 A, and the legs draw up to ~10 A. 0.002 ohm burns 0.45 W at "
-     "the 15 A fuse (0.005 ohm would burn 1.1 W in a 1 W part) and the INA219 reads up to 160 A in 5 mA steps. No Indian shop page found: "
+     "HOLD. Model assumes 0.002 ohm, 0.45 W at 15 A, 5 mA per signed raw count. Verify resistance, derating and accuracy. "
+     "No Indian shop page found: "
      "Mouser India lists 2.5 mohm 1 W 2512 at INR 97.84 (search snippet). On 2026-11-24 DigiKey India listed the Vishay "
      "WSL25122L000FEA at INR 71.33 with 0 in stock (and INR 1,200 shipping under INR 7,000); LCSC has it, but a parcel pays "
      "duty and a courier fee of INR 1,100. NO Indian stock found yet. "
      "INR 350 each is an ALLOWANCE (INR 700 for two, shipping included): ESTIMATE"),
     (2, "Power", "7Semi AP64500 buck converter, 5 V 5 A (second one; the first is in order 1)", EV, "004-BO-10188", 1, 823.64,
      "required", "listed (125 in stock on 11-18)", T + " price; stock " + D,
-     "Two in total: one for the Radxa + sensors + audio + the face panel (rail A), one for the six arm servos (rail B, with the "
+     "HOLD. Two modeled rails for the Radxa + sensors + audio + face (A) and six arm servos (B, with the "
      "torque limit). NOT for the legs. Seller says input 7-40 V: the pack drops below 7 V when nearly empty, see BOM_CHANGE.md risk 3. "
      "Robocraze INR 823, 3 left (2026-11-24)"),
     (2, "Power", "1000 uF 16 V electrolytic capacitor (Aishi, 10 x 20 mm)", RB, "R172629", 4, 9.00, "required",
@@ -143,28 +138,27 @@ ITEMS = [
     (2, "Power", "20 AWG silicone wire, red (per metre)", RB, "1824992", 2, 40.00, "required", "in stock", D, ""),
     (2, "Power", "20 AWG silicone wire, black (per metre)", RB, "1824989", 2, 40.00, "required", "in stock", D, ""),
     (2, "Power", "28 AWG silicone wire kit, 5 colours x 5 m", RB, "R229090", 1, 499.00, "required", "in stock", D,
-     "Sensor and I2S wiring. NOTE: 16 AWG silicone wire is OUT at robu today (all colours); use the XT60 14 AWG pigtails for the trunk"),
+     "Sensor and I2S wiring. The power harness remains on hold"),
 
     # ================================================================ ORDER 3: full build
     (3, "Servos & bus", "Waveshare ST3215 serial bus servo, 7.4 V, 19.5 kg.cm (= STS3215 C001 class)", TR, "WVSH0593", 12,
      2399.99, "required", "in stock (no count shown)", N,
-     "12 more: with the 2 bench servos that is 12 legs + 2 spares (the spares are the cut to make first if the total must shrink). "
+     "HOLD. Same SKU and supply checks as group 1. With the 2 bench servos that is 12 legs + 2 spares (the spares are the cut to make first if the total must shrink). "
      "No store publishes a quantity price: ask ThinkRobotics for a quote and for stock of 12 before ordering. If Hubtronics' "
      "Feetech ST-3215-C001 (INR 1,785, 0 in stock on 2026-11-24) comes back, these 12 cost INR 7,380 less. Importing does not pay: "
      "about INR 2,340 each landed from waveshare.com (USD 16.31 + shipping + 31 % duty + the courier's fee)"),
     (3, "Servos & bus", "Feetech STS3032 serial bus servo, 6 V, 4.5 kg.cm (arms: swing, lift, claw x 2)", EV, "501-STS3032", 5,
      3327.60, "required", "25 in stock", N,
      "5 more: with the bench servo that is exactly the six arms, NO spare (owner's cut; Evelta had 25 in stock, so a failed one is a "
-     "re-order; Partsbaba lists it at INR 3,572). Bus servos with position and load feedback, IDs 13-18, 5 V rail B, torque limit 40 % in each (crab/wiring.py checks "
-     "the rail). Replaces the six GS-4308MG PWM servos. Do not order until the bench servo's plug fits the 900 mm cable"),
+     "re-order, Partsbaba lists it at INR 3,572). HOLD. Verify exact revision, cable and rail current. "
+     "The modeled 40 % torque setting cannot guarantee safe current or force"),
     (3, "Servos & bus", "5264 3-pin servo cable, 900 mm (pack of 6)", RB, "R263666", 3, 359.00, "required", "in stock", D,
      "Three packs = the 18 cables, one per servo: 12 legs + 6 arms (cut the arm cables to about 500 mm). robu not re-opened on "
      "2026-11-21 (blocked). Check on arrival that the STS3032's plug is the same size (the STS3032 / SCS class is often 1.25 mm): "
      "if not, buy the matching cable then (not priced). Hubtronics' INR 299 pack is three 300 mm + three 900 mm and is OUT"),
     (3, "Servos & bus", "8 x 12 cm double-sided prototype PCB (perfboard servo hub)", RB, "44139", 1, 114.00, "required", "check", D,
-     "Servo hub, about 55 x 36 mm cut from it: 18 three-pin headers (12 leg on the pack rail, 6 arm on rail B), signal pins joined. "
-     "Perfboard instead of a custom PCB (a 2-layer board would be about INR 1,500, not bought). The leg power runs on this board: "
-     "flood the tracks with solder or use wire"),
+     "HOLD. Model assumes a 55 x 36 mm hub with 18 headers and shared signals. Rail design, fault current, "
+     "conductors, contacts and heat require review. Historical custom PCB estimate INR 1,500"),
     (3, "Servos & bus", "2.54 mm 1 x 40 male header strip", RB, "539076", 2, 15.00, "required", "check", D,
      "Hub: 18 x 3-pin headers = 54 pins"),
     (3, "Brain & senses", "160 deg wide-angle camera for Pi Zero (OV5647 fisheye, 22-pin)", AZ, "B083XMGSVP", 1, 3346.00,
@@ -198,31 +192,29 @@ ITEMS = [
     (3, "Brain & senses", "Conductive copper foil tape, 10 mm x 10 m", AZ, "B0FGQCPFSP", 1, 294.00, "required", "listed", D,
      "The touch pads; also the dock's contact strips"),
     (3, "Power", "Samsung INR18650-25R 2S1P Li-ion pack, 7.4 V 2500 mAh, 8C (BMS inside), spare", RB, "1483665", 1, 1259.00,
-     "recommended", "in stock", N, "Second pack: swap while one charges. Needed until the dock works"),
+     "recommended", "in stock", N, "HOLD. Same unresolved supply and charging issues as pack 1483665"),
     (3, "Power", "LiPo explosion-proof bag", RB, "R260502", 1, 299.00, "recommended", "in stock", D,
-     "Charge Li-ion packs in it too, until you trust the BMS"),
+     "HOLD. Seller description only. A bag cannot qualify a charger or allow unattended charging"),
     (3, "Power", "ASW-15D 12 V 20 A rocker switch, SPST, blue", RB, "R265192", 1, 159.00, "required", "in stock", T,
      "Replaces the ALPS 8 A switch: the legs can pull more than 8 A for a moment. It is bigger than the 19.4 x 13.4 mm "
      "cutout: measure it, the belly cut-out must change (CAD is being redone). Green R265193 also in stock"),
     (3, "Power", "SafeConnect XT-60 female 14 AWG 15 cm pigtail (robot side)", RB, "57749", 1, 74.00, "required", "in stock", T,
-     "Robot's battery socket. The male pigtail from order 1 goes on the pack"),
+     "HOLD. Pack connector mismatch"),
     (3, "Power", "JST-PH 2.0 2-pin lead, 30 cm", EV, "083-2P-2mm-F-Wire", 5, 10.62, "recommended", "205 in stock", D,
      "Pluggable speaker / touch leads"),
     # --- charging dock (docs/research/audit/ext_runtime_power.md section 12)
     (3, "Charging dock", "USB-C to 2S 8.4 V Li-ion charger/booster module ('4 A' type)", IH, "search '2S 8.4V Type-C'", 1, 89.00, "required",
      "in stock", AG,
-     "Dock-side charger. The listing does not name its chip, so read '4 A' as a label: from a 5 V input expect about 1.5-1.8 A "
-     "into the pack. Test on the bench first; fallback robu 1794300 (IP2326 class, INR 321)"),
+     "HOLD. Unidentified module. No approved charger, current rating or independent proof of charging. Keep dock unpowered"),
     (3, "Charging dock", "Nextech 25 W USB-C fast charger + USB-C cable", RB, "R267654", 1, 669.00, "required", "in stock", T,
-     "Dock input. Any good USB-C PD adapter does the same"),
+     "HOLD. Dock input and power negotiation unverified"),
     (3, "Charging dock", "P50-E2 spring test probe (pogo pin), pack of 5 (four on the robot, one spare)", RC,
      "p50-e2-spring-test-probe-pogo-pin", 1, 94.00, "required", "OUT (2026-11-24)", AG,
      "Four pins on the robot: two per polarity (INR 94 for five). The current rating is NOT listed anywhere I could open: "
-     "check before trusting it with 2 A. Out of stock on 2026-11-24 and the only other listing found is 100 pieces for INR 2,880 "
-     "(Amazon.in): wait for the restock, the dock is built last"),
+     "HOLD. Out of stock on 2026-11-24 and the only other listing found is 100 pieces for INR 2,880 (Amazon.in)"),
     (3, "Charging dock", "Reverse guard (P-MOSFET or Schottky), 10 k NTC, resistors, 2 polyfuses 1.5-3 A", RB,
      "search 'polyfuse 2A', 'NTC 10k', 'Schottky 5A'", 1, 100.00, "required", "check", U,
-     "Charge-path protection on the robot side. Price is an ESTIMATE"),
+     "HOLD. Charge protection concept unverified. Price is an ESTIMATE"),
     (3, "Charging dock", "PETG-HS 1.75 mm filament 1 kg, Numakers (dock base and prints at home)", IH, "search 'Numakers PETG HS'", 1, 749.00,
      "recommended", "in stock", AG,
      "PETG (about 75 C) instead of PLA (softens at 55-60 C) for the shell and dock. ASA is better in heat: "
@@ -280,8 +272,8 @@ REMOVED = [
      "No public measured model, 5x less torque for the legs; the legs are STS3215 (docs/research/SERVO_CHOICE.md). The STS3032 is now the ARM servo"),
     ("Feetech FE-URT-1 USB bus adapter", "INR 1,069", "The Waveshare driver board does the same for INR 475 (what SO-ARM101 uses)"),
     ("Bonka 850 mAh 2S LiPo x2", "INR 2,078", "Too small for 12 STS3215; replaced by the 2500 mAh 8C Li-ion pack with BMS"),
-    ("SkyRC E3 balance charger", "INR 1,689", "Needs a balance lead; the new pack has a BMS and charges through its main lead"),
-    ("BX100 low-voltage buzzer", "INR 218", "Made for the LiPo balance lead; the pack's BMS and the INA219 stop do this job"),
+    ("SkyRC E3 balance charger", "INR 1,689", "Pack port and charger compatibility remain unverified"),
+    ("BX100 low-voltage buzzer", "INR 218", "Designed for the earlier pack. Protection and shutdown thresholds remain open"),
     ("5 A mini blade fuse x3 + mini holder", "INR 76", "Legs now draw up to ~10 A: 15 A ATC fuse"),
     ("ALPS 8 A rocker switch", "INR 202", "Too small for the peaks: 20 A rocker"),
     ("2S protection board (BMS) 5 A, estimate", "INR 60", "Pack has its own BMS"),
@@ -293,11 +285,9 @@ REMOVED = [
 ]
 
 PRINT_SERVICE_NOTE = (
-    "The CAD scripts in cad/v2/ write the printable parts to cad/out/v2/print/ (python cad/v2/body.py: the body tray "
-    "and cover; python cad/v2/coupon.py: a small fit-test coupon to print first). Upload the STL files to robu.in's 3D "
-    "printing service (https://robu.in/product/3d-printing-service1/, SKU 901845). Choose PETG, and TPU for the foot "
-    "tips and jaw pads. The full print set is finished with the build, so do not order the whole set before then. "
-    "robu shows the price after the upload; there is no published per-gram rate.")
+    "HOLD. The scripts in cad/v2/ write candidate parts to cad/out/v2/print/. "
+    "The cost model assumes PETG and TPU. Resolve the lid fit, hinge, fastener access, pack retention and cable "
+    "routing before releasing prints. The service price remains an estimate.")
 
 OLD_TOTAL = 77412  # the list before the owner's decisions of 2026-11-21 (GS-4308MG arms, 2.42 inch OLED, no prints counted)
 BEFORE_PRICE_ROUND = 105695  # the same list at the prices and stores of 2026-11-21, before the round of 2026-11-24
@@ -342,6 +332,14 @@ def main():
     bag = next(x for x in r if "explosion" in x["item"])["total_inr"]
     filament = next(x for x in r if "PETG-HS" in x["item"])["total_inr"]
     md = ["# Bill of materials (Pinch v2 style B: STS3215 legs, STS3032 arms, 6.25 inch HDMI face)", "",
+          "> **MODEL ONLY / HOLD** - No order, print, assembly, power or charging is approved. "
+          "All rows and store lists below are historical cost estimates.", ">",
+          "> The full 8.4 V pack exceeds the 7.4 V maximum of [Waveshare 33014](https://docs.waveshare.com/ST3215_Servo). "
+          "Do not power either servo type directly from it. Confirm the exact SKUs. Both "
+          "[7Semi modules](https://7semi.com/7semi-ap64500-dc-dc-buck-converter-7v-40v-input-5v-5a-output/) "
+          "require 7 V minimum input, above the modeled 6.4 V low end.", ">",
+          "> No charger or adapter is approved. Keep the dock unpowered. The discharge shunt cannot confirm charging. "
+          "See [electrical blockers](electronics.md#power-and-protection-blockers).", "",
           "Generated by `python hardware/bom.py`. Prices in INR **including GST**, shipping excluded. Prices and stores were "
           "rechecked on 2026-11-24; each row says in `Checked` how: a date alone means the page was opened by hand that day, "
           "`(research agent)` means a research agent read the store's page and it was not re-opened, `UNVERIFIED` means an "
@@ -353,12 +351,9 @@ def main():
           "## The three orders", "",
           "| Order | What it is for | Required | With recommended |", "|---|---|---|---|"]
     purpose = {
-        1: "The servo bench: 2 leg servos + 1 arm servo, driver board, pack, fuse, charger, one 5 V buck, tools, "
-           "and the 6.25 inch panel (to weigh it: at most 0.15 kg or fall back to the 3.5 inch SPI panel). The plan no longer "
-           "requires a bench (the owner locked the servo model to published data on 2026-11-22), but every part here goes into "
-           "the robot, and it settles the panel's weight, the arm servo's plug and the pack's cut-out before the design is frozen.",
-        2: "Computer, IMU, battery monitor, the second buck, VL53L5CX: test the electronics before the body exists.",
-        3: "The other 12 leg servos, 5 arm servos, hub, senses, dock, hinge, fasteners, tools and the printed body. Order after orders 1 and 2 pass.",
+        1: "Servo bench candidates, driver, pack, fuse, charger, regulator, tools and display. Supply and charger on hold.",
+        2: "Computer, IMU, battery monitor, second regulator and VL53L5CX. Power and sensor integration on hold.",
+        3: "Remaining servos, hub, sensors, dock, hinge, fasteners, tools and printed body. Assembly and dock on hold.",
     }
     cum = 0.0
     for n, name in ORDER_NAMES.items():
@@ -370,12 +365,10 @@ def main():
            + f" | **INR {grand:,.0f}** | INR {LIMIT:,} | INR {LIMIT - grand:,.0f} |",
            "| Required only | " + " | ".join(f"INR {tot(by_order[nm], ('required',)):,.0f}" for nm in ORDER_NAMES.values())
            + f" | INR {req:,.0f} | INR {LIMIT:,} | INR {LIMIT - req:,.0f} |", "",
-           "Each order alone is far under the limit; the limit is on the sum. Order 1 grew from INR 10,859 (the plan's figure was "
-           "about INR 10,900) because the bench now also needs the arm servo, a 5 V buck to power it, and the face panel to weigh; "
-           "those rows leave orders 2 and 3, so the total does not change.", "",
-           "The battery and charger are in order 1, not order 2: the bench test needs a 7.4 V supply, and the bench "
-           "supply sold by robu (Yihua 30 V 5 A, INR 3,339-4,029) is out of stock today. The same pack then becomes "
-           "the robot's first battery.", "",
+           "The limit applies to the combined cost. Group 1 increased from INR 10,859 when the arm servo, "
+           "a regulator and the face panel moved into it. The total stayed the same.", "",
+           "The historical budget excludes a verified bench supply. A suitable power redesign, charger and "
+           "protection may change these totals.", "",
            f"## Budget (owner's limit INR {LIMIT:,} for parts, prints and tools)", "",
            f"Total INR {grand:,.0f} with the 3D prints at their mid estimate of INR {PRINTS_MID:,} (range INR {PRINTS_LOW:,} to {PRINTS_HIGH:,}: "
            f"the total is INR {grand - PRINTS_MID + PRINTS_LOW:,.0f} at the low end and INR {grand - PRINTS_MID + PRINTS_HIGH:,.0f} at the high end). "
@@ -390,22 +383,22 @@ def main():
            "Not in the total, nothing to buy: the home server for heavy work (speech, a local language model, face recognition) runs on a PC "
            "the owner already has; Wi-Fi is on the Radxa.", ""]
     md += ["## Out of stock or unverified (read this before ordering)", "",
-           "- **Ask robu before paying for the battery's charger.** The pack (SKU 1483665) has a BMS, a T-plug output and a 3-pin JST-XH "
-           "charge lead; the charger in the list ends in a barrel plug. One question to sales@robu.in settles it: which port charges "
-           "the pack, and what current does its BMS hold continuously (the one review says it switched off at full load).",
+           "- **Pack 1483665 and charger on hold.** Obtain the pack manufacturer's approved charger, port, "
+           "charge and discharge limits, thermal protection, balance function and termination criteria. "
+           "The proposed charger ends in a barrel plug. Neither the pack connector nor a BMS confirms compatibility.",
            "- **Leg servo: only ThinkRobotics has stock** (Waveshare ST3215 7.4 V, SKU WVSH0593, INR 2,399.99). Out of stock on 2026-11-24: "
            "Hubtronics Feetech ST-3215-C001 INR 1,785 and Waveshare ST3215 7.4 V INR 2,169, Evelta C001 INR 2,224.30, robu R258500 "
            "INR 2,159. Hubtronics' C001 would save INR 615 a servo: use its 'notify when available' and its 'Bulk & B2B RFQ' button. "
            "Evelta C046 (1/147) and C044 (1/191) are other gears, C018 is 12 V: not these.",
-           "- **Arm servo: Evelta 501-STS3032, 25 in stock** (27 three days earlier). I did not confirm its plug size against the "
-           "5264 cable: the first servo settles it.",
+           "- **Arm servo.** Evelta listed 25 units of 501-STS3032. Verify revision, dimensions, input range and "
+           "5264 cable compatibility against the supplier drawing before purchase.",
            "- **Face panel: only Fab.to.Lab has stock** (INR 6,470.53; it shows INR 6,418.95 for 2 or more). Hubtronics INR 5,617 and robu "
            "INR 6,379 are out. The listed 0.30 kg may be the packed weight; weigh it. A 720 x 1560 portrait mode may "
            "need a custom mode or rotation on the ZERO 3W (Waveshare states Linux support for Raspberry Pi only).",
            "- **No Indian stock found:** the 0.002 ohm 2512 resistor (DigiKey India shows 0) and the P50-E2 pogo pins (Robocraze is out). "
            "Both belong to later orders; look again then.",
-           "- **5 V regulator:** both listings of the 7Semi AP64500 board say 7-40 V input and the pack goes down to 6.4 V "
-           "(BOM_CHANGE.md risk 3). Still open: the first board is tested at 6-7 V before the second is bought.",
+           "- **5 V regulators on hold.** The pack can fall below the board rating. Require a compatible design "
+           "over the complete supply range before any physical test.",
            "- **robu.in and Hubtronics** answer fetch tools with a Cloudflare page but open in a normal browser. Several robu rows were "
            "opened that way on 2026-11-24; later robu asked for a human check, which I did not pass: its other rows keep their older dates.",
            f"- Rows still UNVERIFIED (estimates and allowances; {len(unver)} rows, INR {tot(unver):,.0f} of the total): "
@@ -429,19 +422,18 @@ def main():
            "nuts, a branded calliper at INR 1,499, Taparia hand tools. Added: a T-plug pair (the pack's plug is a T-plug, not an "
            "XT60) and M2.5 brass inserts for the cover's bosses. Dropped: the pendulum weights (the bench fit was skipped). The face "
            "panel moved to the one store that has it (INR 67 more).",
-           "- **Arms: 6 x Feetech STS3032 bus servos (IDs 13-18), not GOTECK GS-4308MG PWM servos** (owner, 2026-11-21): position and load "
-           "feedback on every joint, same protocol and driver board as the legs, 4.8-6 V from the 5 V rail B. One STS3032 stalls at 1.2 A, "
-           "six at 7.2 A: more than the 5 A regulator, so each gets a torque limit of 40 % (about 0.5 A stalled, 2.9 A for all six) that "
-           "`python -m crab.wiring` enforces. 18 servo cables: three packs.",
+           "- **Arms.** The model uses six STS3032 bus servos (IDs 13-18) and a 40% torque setting. "
+           "Verify the exact revision, register behavior, combined current and contact force. "
+           "The model cannot certify the 5 A supply or contact safety.",
            "- **Face: Waveshare 6.25 inch 720 x 1560 colour IPS over micro-HDMI** in a hinged lid with a printed friction hinge, not the 2.42 inch "
-           "OLED. It takes about 2 W at 5 V from rail A. The panel is bought in order 1 only to weigh it (at most 0.15 kg).",
+           "OLED. It takes about 2 W at 5 V from rail A. The bare panel mass target is 0.15 kg.",
            "- **Computer: Radxa ZERO 3W plus a home server on Wi-Fi** for heavy work (nothing to buy).",
            "- **Fixes:** INA219 shunt 0.002 ohm (not 0.005); three servo cable packs; a servo hub of about 55 x 36 mm on perfboard; four pogo pins "
            "for the dock (Robocraze, INR 94 for five).",
            "- **Legs: 12 x STS3215 7.4 V (+2 spares)**: Rhoban/bam publishes a measured model for the STS3215 and Open Duck Mini walks on it. "
            "Details: docs/research/SERVO_CHOICE.md and docs/research/BOM_CHANGE.md.",
-           "- **Servos on the pack, regulators for the rest:** the legs run straight from the 2S Li-ion pack (6.4-8.4 V); the two 5 V regulators feed "
-           "the Radxa, sensors, audio and face panel (A) and the six arm servos (B).",
+           "- **Power on hold.** The modeled raw pack feed to the legs is unsupported. Both 5 V regulators "
+           "also need a revised input range or supply design.",
            "- **New:** VL53L5CX 8x8 sensor, charging-dock parts, PETG/ASA filament, 15 A fuse, 20 A switch, bulk capacitors, the printed "
            "body as a priced row (estimate).", ""]
     md += ["## Rows removed", "", "| Removed | Was | Why |", "|---|---|---|"]
@@ -449,7 +441,7 @@ def main():
     for n, name in ORDER_NAMES.items():
         rs = by_order[name]
         md += [f"## Order {n}: {name}", "",
-               f"Required INR {tot(rs, ('required',)):,.0f}; with recommended INR {tot(rs):,.0f}.", "",
+               f"**HOLD** - Required INR {tot(rs, ('required',)):,.0f}, with recommended INR {tot(rs):,.0f}.", "",
                "| Section | Item | Store | SKU | Qty | Unit INR | Total INR | Need | Stock | Checked | Note |",
                "|---|---|---|---|---|---|---|---|---|---|---|"]
         for x in rs:
@@ -457,7 +449,7 @@ def main():
                       f"{x['total_inr']:,.2f} | {x['need']} | {x['stock']} | {x['checked']} | {x['note']} |")
         md.append("")
     md += ["## Cart lists (one per store, required + recommended, all orders)", "",
-           "Type each SKU into the store's search box and set the quantity. Rows marked UNVERIFIED are estimates. "
+           "**HOLD.** Store groupings support cost comparisons only. Rows marked UNVERIFIED are estimates. "
            "Delivery charges are what each store said on 2026-11-24.", ""]
     for store in dict.fromkeys(x["store"] for x in r):
         if store == LO:
@@ -474,7 +466,7 @@ def main():
     md += ["", "## 3D printed parts", "", PRINT_SERVICE_NOTE, "",
            "## Not in the list on purpose", "",
            "- **Servo horns, ear screws and horn screws** come in each servo's box.",
-           "- **A bench power supply:** the pack replaces it (see above).",
+           "- **A suitable bench power supply** remains unpriced. Do not substitute the battery pack.",
            "- **A USB data cable for the Radxa's first boot and any 5 V USB-C phone charger:** you own these.",
            "- **The home server:** an existing PC; nothing to buy.", ""]
     (HERE / "BOM.md").write_text("\n".join(md), encoding="utf-8")

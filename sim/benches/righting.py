@@ -1,17 +1,10 @@
-"""Self-righting bench: the searched swing (crab/righting.py) against a learned policy (policies/<name>.npz),
-from the same random starts on its back, in the CPU twin's physics (sim/models/crab_v2.xml;
-2 ms steps).
+"""Evaluate the real Body/Crab righting path on paired, randomized CPU drops.
 
-    python sim/benches/righting.py                      # swing + policies/righting.npz if there is one
-    python sim/benches/righting.py --policy <candidate> --starts 200
+    python sim/benches/righting.py --policy righting --starts 200 --realism datasheet --json out.json
+    python sim/benches/righting.py --scripted-only --starts 5
 
-Each start: rolled 180 +- 30 deg, pitched +- 25 deg, any heading, joints +-0.2 rad around the stand pose,
-dropped from 8 cm; floor friction x0.4-1.2, masses +-15 %, servo strength x0.7-1.1. Both controllers are
-sensed as on the robot and handled like Body._right_self: once upright for 0.2 s they blend to the stand pose; success is still
-upright 2 s later. Reports the success rate, the time to upright (mean, 90th percentile) and how hard it drives
-the servos while getting up: the 95th percentile of the commanded joint speed (rad/s) and its peak (decision 85).
---realism datasheet adds the electronics of configs/electronics.toml: servo targets arrive late (bus + servo delay),
-joint angles come in encoder steps, the IMU has the BNO055's rate, lag, noise and bias (crab/electronics.py).
+The clock starts after landing. Require the runtime's sustained upright report by 2 s and true upright
+through the following 2 s. Late recoveries, invalid starts and worker failures stay in the denominator.
 """
 
 import argparse
@@ -24,19 +17,27 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from crab import policy_io as pio  # noqa: E402
-from crab import righting  # noqa: E402
-from crab.emotes import STAND  # noqa: E402
-from crab.params import (
-    JOINT_NAMES,  # noqa: E402
-    PARAMS,  # noqa: E402
+from crab.emotes import STAND
+from crab.params import JOINT_NAMES
+from pinch.body import Body
+from robot.backends import SimBackend
+from robot.crab_robot import DT, Crab, SafetyStop
+from robot.servos import Calibration
+from sim.benches.common import run_parallel, save_json
+from sim.benches.integrity import (
+    MODEL,
+    accounted,
+    manifest,
+    model_digest,
+    physics_error,
+    policy,
+    policy_digest,
+    positive,
+    reset_error,
 )
-from crab.policy_np import POLICY_DIR, NumpyPolicy  # noqa: E402
-from sim.benches.common import run_parallel, save_json  # noqa: E402
-from sim.benches.stats import rate  # noqa: E402
+from sim.benches.stats import rate
 
-MODEL = ROOT / "sim" / "models" / PARAMS.model_file   # the robot model, generated from the CAD
-DT, CTRL_DT, TIMEOUT = 0.002, pio.CTRL_DT, 8.0
+DEADLINE, FOLLOW_UP = 2.0, 2.0
 
 
 def _quat(roll, pitch, yaw):
@@ -46,99 +47,118 @@ def _quat(roll, pitch, yaw):
                      sy * cp * cr - cy * sp * sr])
 
 
+def prepare_drop(hw, rng):
+    """Sample the old 8 cm release pose. Raise it before stepping if needed to clear the floor by 1 mm."""
+    m, d = hw.m, hw.d
+    act = [hw.act[j] for j in JOINT_NAMES]
+    qadr = [hw.qadr[j] for j in JOINT_NAMES]
+    lo, hi = m.actuator_ctrlrange[act].T
+    d.qpos[2] = 0.08
+    d.qpos[3:7] = _quat(np.pi + rng.uniform(-0.52, 0.52), rng.uniform(-0.44, 0.44), rng.uniform(-np.pi, np.pi))
+    q = np.clip(STAND + rng.uniform(-0.2, 0.2, len(JOINT_NAMES)), lo, hi)
+    d.qpos[qadr] = d.ctrl[act] = q
+    hw._target[:] = q
+    if hw.elec is not None:
+        hw.elec.delay.hist[:] = q
+    hw.drive.reset()
+    mujoco.mj_forward(m, d)
+    floor = m.geom("floor").id
+    lift = max([0.0] + [0.001 - c.dist for c in d.contact if floor in (c.geom1, c.geom2)])
+    if lift:
+        d.qpos[2] += lift
+        mujoco.mj_forward(m, d)
+    return q, lift
+
+
+def recovered(after, stable_seconds):
+    return after is not None and after <= DEADLINE and stable_seconds + 1e-9 >= FOLLOW_UP
+
+
 def episode(args):
-    ctrl, seed, policy, *more = args
-    realism = more[0] if more else "ideal"
+    ctrl, seed, name, realism = args
+    pol = policy(name) if ctrl == "policy" else None
     rng = np.random.default_rng(seed)
     m = mujoco.MjModel.from_xml_path(str(MODEL))
-    m.opt.timestep = DT
     m.geom_friction[:, 0] *= rng.uniform(0.4, 1.2)
     m.body_mass[:] *= rng.uniform(0.85, 1.15, m.nbody)
     m.actuator_forcerange[:] *= rng.uniform(0.7, 1.1, m.nu)[:, None]
-    d = mujoco.MjData(m)
-    mujoco.mj_resetDataKeyframe(m, d, m.key("stand").id)
-    qadr = np.array([m.jnt_qposadr[m.joint(j).id] for j in JOINT_NAMES])
-    vadr = np.array([m.jnt_dofadr[m.joint(j).id] for j in JOINT_NAMES])
-    lo, hi = m.actuator_ctrlrange[:, 0], m.actuator_ctrlrange[:, 1]
-    d.qpos[2] = 0.08
-    d.qpos[3:7] = _quat(np.pi + rng.uniform(-0.52, 0.52), rng.uniform(-0.44, 0.44), rng.uniform(-np.pi, np.pi))
-    d.qpos[qadr] = np.clip(STAND + rng.uniform(-0.2, 0.2, len(JOINT_NAMES)), lo, hi)
-    d.ctrl[:] = d.qpos[qadr]
-    for _ in range(int(0.3 / DT)):                       # land on its back
-        mujoco.mj_step(m, d)
-    pol = NumpyPolicy.load(POLICY_DIR / f"{policy}.npz") if ctrl == "policy" else None
-    elec = None
-    if realism == "datasheet":
-        from crab.electronics import Realism
-        elec = Realism(seed=seed, dt=DT, initial=d.ctrl)
-    body = m.body("body").id
-    sub = int(round(CTRL_DT / DT))
-    last = np.zeros(len(JOINT_NAMES))
-    t, up, up_t = 0.0, 0, None
-    prev, rates = d.ctrl.copy(), []
-    while t < TIMEOUT:
-        if pol is not None:
-            R = d.xmat[body].reshape(3, 3)
-            q, qd = d.qpos[qadr].copy(), d.qvel[vadr].copy()
-            grav, gyro = R.T @ np.array([0.0, 0.0, -1.0]), d.qvel[3:6]
-            if elec is not None:
-                q = elec.encoder(q)
-                gyro, grav = elec.imu.read(d.time, gyro, grav)
-            obs = pio.righting_observation(np, grav, gyro, q, qd, last)
-            last = np.clip(pol(obs), -1, 1)
-            d.ctrl[:] = pio.righting_targets(np, last, lo, hi)
-        else:
-            d.ctrl[:] = np.clip(righting.target(t), lo, hi)
-        rates.append(np.abs(d.ctrl - prev) / CTRL_DT)      # commanded joint speed this tick, every joint
-        prev = d.ctrl.copy()
-        goal = d.ctrl.copy()
-        for _ in range(sub):
-            if elec is not None:
-                d.ctrl[:] = elec.delay.push(goal)
-            mujoco.mj_step(m, d)
-        if elec is not None:
-            d.ctrl[:] = goal                                     # (the policy and the rate check read the command)
-        t += CTRL_DT
-        up = up + 1 if d.xmat[body][8] > 0.85 else 0
-        if up >= int(0.2 / CTRL_DT):
-            up_t = t
-            break
-    r = np.concatenate(rates) if rates else np.zeros(1)
-    slew = (round(float(np.percentile(r, 95)), 2), round(float(r.max()), 2))
-    if up_t is None:
-        return ctrl, seed, False, None, slew
-    q0 = d.ctrl.copy()
-    for k in range(int(2.0 / DT)):                       # blend to stand (0.6 s) and stay up
-        s = min(1.0, k * DT / 0.6)
-        d.ctrl[:] = q0 + (STAND - q0) * s
-        mujoco.mj_step(m, d)
-    return ctrl, seed, bool(d.xmat[body][8] > 0.85), up_t, slew
+    row = dict(ctrl=ctrl, seed=seed, ok=False, error=None, after=None, stable_s=0.0, model_sha256=model_digest(m))
+    hw = SimBackend(model=m, seed=seed, realism=realism)
+    try:
+        q, row["lift_m"] = prepare_drop(hw, rng)
+        row["error"] = reset_error(m, hw.d)
+        if row["error"]:
+            return row
+        for _ in range(round(0.3 / DT)):
+            hw.wait(DT)
+        root = m.body("body").id
+        row["error"] = physics_error(hw.d)
+        if hw.d.xmat[root, 8] > 0.85 and not row["error"]:
+            row["error"] = "already upright before controller"
+        if row["error"]:
+            return row
+        crab = Crab(hw, Calibration())
+        crab.q_cmd = q.copy()
+        body = Body(crab, None, righting_policy=pol)
+        body.start(("right_self",))
+        rates = []
+        while body.busy or row["after"] is not None:
+            prev = crab.q_cmd.copy()
+            target = body.tick()
+            row["error"] = physics_error(hw.d) if np.isfinite(target).all() else "nonfinite target"
+            if row["error"]:
+                break
+            if row["after"] is None:
+                rates.append(np.abs(crab.q_cmd - prev) / DT)
+                row["after"] = next((e[2]["after"] for e in body.log if e[1] == "righted"), None)
+            if row["after"] is not None:
+                if hw.d.xmat[root, 8] <= 0.85:
+                    break
+                row["stable_s"] = round(body.t - row["after"], 3)
+                if row["stable_s"] >= FOLLOW_UP:
+                    row["ok"] = body.ok and recovered(row["after"], row["stable_s"])
+                    break
+        if rates:
+            row["slew_p95"], row["slew_peak"] = np.percentile(rates, (95, 100)).tolist()
+        return row
+    except SafetyStop as e:
+        return dict(row, error=f"stop: {e.kind}")
+    finally:
+        hw.close()
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--policy", default="righting", help="policies/<name>.npz")
-    ap.add_argument("--starts", type=int, default=100)
-    ap.add_argument("--jobs", type=int, default=12)
-    ap.add_argument("--json", default=None, help="also write the results here")
-    ap.add_argument("--realism", default="ideal", choices=["ideal", "datasheet"],
-                    help="datasheet: command delay, encoder steps and the IMU of configs/electronics.toml")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--policy", default="righting", help="policies/<name>.npz")
+    mode.add_argument("--scripted-only", action="store_true")
+    ap.add_argument("--starts", type=positive, default=200)
+    ap.add_argument("--jobs", type=positive, default=12)
+    ap.add_argument("--json")
+    ap.add_argument("--realism", default="ideal", choices=["ideal", "datasheet"])
     a = ap.parse_args()
-    ctrls = ["swing"] + (["policy"] if (POLICY_DIR / f"{a.policy}.npz").exists() else [])
-    if "policy" not in ctrls:
-        print(f"no policies/{a.policy}.npz - the swing only")
-    jobs = [(c, 5000 + s, a.policy, a.realism) for c in ctrls for s in range(a.starts)]
-    rows = run_parallel(episode, jobs, a.jobs, chunksize=4)
-    save_json(a.json, rows)
+    ctrls = ["swing"] if a.scripted_only else ["swing", "policy"]
+    try:
+        policies = {} if a.scripted_only else {"righting": policy_digest(a.policy)}
+    except ValueError as e:
+        ap.error(str(e))
+    seeds = range(5000, 5000 + a.starts)
+    meta = manifest("righting", seeds, policies, a.realism, controllers=ctrls, deadline=DEADLINE, follow_up=FOLLOW_UP)
+    jobs = [(c, s, a.policy, a.realism) for c in ctrls for s in seeds]
+    rows = accounted(jobs, run_parallel(episode, jobs, a.jobs, keep_going=True), ("ctrl", "seed"))
+    summary = {}
     for c in ctrls:
-        r = [x for x in rows if x[0] == c]
-        ok = [x for x in r if x[2]]
-        times = np.array([x[3] for x in ok]) if ok else np.array([np.nan])
-        name = "swing (crab/righting.py)" if c == "swing" else f"policy ({a.policy})"
-        print(f"{name:28s} upright and standing {rate(len(ok), len(r))}   time to upright mean "
-              f"{np.mean(times):.2f} s, p90 {np.percentile(times, 90):.2f} s   commanded joint speed p95 "
-              f"{np.median([x[4][0] for x in r]):.1f} rad/s, peak {np.median([x[4][1] for x in r]):.0f} rad/s (medians)")
-    return 0
+        group = [r for r in rows if r["ctrl"] == c]
+        passed = sum(r["ok"] for r in group)
+        invalid = sum(bool(r.get("error")) for r in group)
+        late = sum(r.get("after") is not None and r["after"] > DEADLINE for r in group)
+        summary[c] = dict(passed=passed, requested=a.starts, invalid=invalid, late_reports=late)
+        print(f"{c}: upright by 2 s and held for 2 s {rate(passed, a.starts)}, {late} late reports, {invalid} invalid")
+    valid = not any(r.get("error") for r in rows)
+    passed = None if a.scripted_only else valid and a.starts >= 200 and summary["policy"]["passed"] >= 0.98 * a.starts
+    print("scripted baseline" if passed is None else f"98% gate (minimum 200 starts): {'PASS' if passed else 'FAIL'}")
+    save_json(a.json, dict(manifest=meta, requested=len(jobs), valid=valid, passed=passed, summary=summary, runs=rows))
+    return int(not valid or passed is False)
 
 
 if __name__ == "__main__":

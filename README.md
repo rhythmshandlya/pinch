@@ -51,10 +51,18 @@ and coding agents are in [AGENTS.md](AGENTS.md).
 
 ## On the robot
 
+**Hardware on hold.** The modeled pack can exceed the listed leg servo rating. The regulators,
+charging path and independent means of removing power still need review. Keep physical hardware
+unpowered. See the [engineering limits](hardware/electronics.md) and [verification guide](docs/dev/VERIFICATION.md).
+
+Run these checks from the project root in the development environment. They use simulated hardware.
+
 ```bash
-sudo bash deploy/install.sh
-sudo /opt/pinch/venv/bin/python /opt/pinch/robot/calibrate.py    # the firmware won't start without it
-sudo systemctl start pinch
-curl -X POST pinch.local:8080/say -d '{"text":"hi pinch"}'       # the other routes: robot/http_api.py
-curl -X POST pinch.local:8080/stop                               # emergency stop (then /resume)
+python robot/selftest.py
+python robot/calibrate.py --sim --profile legs-only
+python robot/calibrate.py --sim
+python robot/bench.py plan
 ```
+
+The physical service starts disarmed on every launch. The HTTP API listens on loopback only.
+`/stop` requests a software stop. `/resume` is restricted to emulation.

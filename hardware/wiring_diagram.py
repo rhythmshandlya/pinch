@@ -2,8 +2,8 @@
 
     python hardware/wiring_diagram.py      -> hardware/wiring.svg
 
-Everything on it comes from configs/wiring_v2.toml (through crab/wiring.py): the power chain with each wire's gauge, length and the
-current it can see, the servo cables, the three I2C buses with their addresses and pins, I2S, USB, the HDMI face panel and the camera.
+MODEL ONLY / HOLD. This diagram combines netlist data with labels describing the current design.
+Currents are estimates. See hardware/electronics.md for the unresolved supply, protection and charging issues.
 Edit the netlist, run `python -m crab.wiring` to check it, then run this again. Every board also shares GND; ground wires are
 left out of the drawing (each power wire is a loop, the netlist counts both conductors)."""
 
@@ -55,9 +55,9 @@ def wl(edge_id):
 
 # ---- the power chain, left to right along the top ----------------------------------------------------------------------
 pack = box(30, 60, 170, 70, "2S Li-ion pack", ["2 x Samsung 25R, 2500 mAh", "BMS inside, 7.4 V (6.4-8.4)"], "#fdecea")
-xt = box(260, 60, 120, 70, "XT60", ["pack plug + robot", "socket"], "#fdecea")
+xt = box(260, 60, 120, 70, "XT60", ["model only", "plug mismatch"], "#fdecea")
 fuse = box(440, 60, 130, 70, "15 A fuse", ["ATC blade, in a holder", f"{el.d('fuse.resistance_mohm')} mOhm"], "#fdecea")
-ina = box(630, 60, 150, 70, "INA219 + shunt", [f"{float(el.d('shunt.ohm')) * 1000:g} mOhm, I2C 0x40", "reads the whole pack"], "#fdecea")
+ina = box(630, 60, 150, 70, "INA219 + shunt", [f"{float(el.d('shunt.ohm')) * 1000:g} mOhm, I2C 0x40", "discharge path only"], "#fdecea")
 sw = box(840, 60, 130, 70, "Main switch", ["20 A rocker", "back wall"], "#fdecea")
 wire([pack["r"], xt["l"]], COL["batt"], "14 AWG 150 mm", lx=0, ly=-26)
 wire([xt["r"], fuse["l"]], COL["batt"], f"{rows['xt60_fuse'][1]:.0f} mm", ly=-8)
@@ -65,11 +65,11 @@ wire([fuse["r"], ina["l"]], COL["batt"], f"{rows['fuse_ina'][1]:.0f} mm", ly=-8)
 wire([ina["r"], sw["l"]], COL["batt"], f"{rows['ina_switch'][1]:.0f} mm", ly=-8)
 
 # ---- hub and the two regulators --------------------------------------------------------------------------------------
-hub = box(900, 260, 250, 110, "Servo hub", ["12 leg headers: 7.4 V from the pack",
-                                            "6 arm headers: 5 V from regulator B (not joined)",
-                                            "all 18 bus signal pins joined; 2 x 1000 uF"], "#fff8e1")
-rega = box(440, 260, 210, 70, "5 V regulator A", ["AP64500 module, 5 A", "computer, audio, sensors"], "#f3e5f5")
-regb = box(600, 400, 210, 70, "5 V regulator B", ["AP64500 module, 5 A", "six arm servos, torque-limited"], "#fff3e0")
+hub = box(900, 260, 250, 110, "Servo hub", ["12 legs: raw 6.4-8.4 V UNSUPPORTED",
+                                            "6 arms: separate 5 V from regulator B",
+                                            "1 shared bus, 2 x 1000 uF"], "#fff8e1")
+rega = box(440, 260, 210, 70, "5 V regulator A", ["AP64500, 5 A, 7 V min input", "computer, audio, sensors"], "#f3e5f5")
+regb = box(600, 400, 210, 70, "5 V regulator B", ["AP64500, 5 A, 7 V min input", "arm load unverified"], "#fff3e0")
 wire([(905, 130), (905, 195), (1025, 195), hub["t"]], COL["7v"], f"trunk {wl('trunk')}", at=0.5, lx=-30, ly=-8)
 wire([(905, 130), (905, 160), (545, 160), rega["t"]], COL["batt"], f"20 AWG {rows['sw_rega'][1]:.0f} mm", at=0.5, lx=-5, ly=-6)
 wire([(700, 160), (700, 400)], COL["batt"], f"20 AWG {rows['sw_regb'][1]:.0f} mm, up to {rows['sw_regb'][3]:.1f} A", at=0.5, lx=70, ly=-6)
@@ -85,7 +85,7 @@ for i, (name, ids, _k) in enumerate(legs):
 lim = float(el.d("arm_servo.torque_limit_permille")) / 10.0
 b = box(1230, 350, 240, 74, "Arms: 6 x STS3032 (bus)", ["IDs 13-18, 500 mm cable each", f"torque limit {lim:g} % (rail B 5 A)"], "#fffde7")
 wire([(1150, 345), (1190, 345), (1190, 387), b["l"]], COL["5v"])
-labels.append(f'<text x="1205" y="334" class="w" fill="{COL["7v"]}">7.4 V</text>')
+labels.append(f'<text x="1205" y="334" class="w" fill="{COL["7v"]}">HOLD</text>')
 
 # ---- the Radxa and what hangs on it ---------------------------------------------------------------------------------------------
 pi = box(440, 640, 300, 150, "Radxa ZERO 3W", ["5 V in on pins 2 + 4, GND 6 + 9 (two wires each)",
@@ -113,7 +113,7 @@ b = box(1230, 600, 240, 70, "Audio (I2S3 pins 12, 35, 38, 40)", ["amp + speaker 
 wire([(740, 740), (780, 740), (780, 720), (1215, 720), (1215, 635), b["l"]], COL["i2s"], "I2S", at=0.5, lx=0, ly=-8)
 b = box(1230, 700, 240, 70, "Face: 6.25 in HDMI panel", ["720 x 1560 IPS in the hinged lid", f"5 V 2 W: {wl('rega_panel')}"], "#fce4ec")
 wire([(740, 780), (1000, 780), (1000, 760), b["l"]], COL["hdmi"], "micro-HDMI", at=0.5, lx=0, ly=-8)
-b = box(1230, 800, 240, 70, "Touch + dock", ["MPR121 on i2c3: 6 copper pads", "pogo pins -> pack charge lead"], "#f1f8e9")
+b = box(1230, 800, 240, 70, "Touch + dock", ["MPR121 on i2c3: 6 copper pads", "Dock unapproved. Keep unpowered."], "#f1f8e9")
 
 # ---- legend ---------------------------------------------------------------------------------------------------------------------
 lg = [("pack 6.4-8.4 V", COL["batt"]), ("servo rail", COL["7v"]), ("5 V", COL["5v"]), ("bus signal", COL["sig"]), ("USB", COL["usb"]),
@@ -123,10 +123,10 @@ for i, (name, col) in enumerate(lg):
     labels.append(f'<line x1="{x}" y1="{H - 56}" x2="{x + 26}" y2="{H - 56}" stroke="{col}" stroke-width="4"/>'
                   f'<text x="{x + 32}" y="{H - 51}" class="lg">{name}</text>')
 state = "passes" if rep.ok else "FAILS"
-labels.append(f'<text x="30" y="{H - 28}" class="lg">Generated from configs/wiring_v2.toml; the netlist check {state} '
-              f'(python -m crab.wiring). "up to" = the current a wire can carry at worst: sustained, capped by the fuse.</text>')
-labels.append(f'<text x="30" y="{H - 10}" class="lg">Every board also shares GND (black wires, not drawn). '
-              f'Check polarity with the multimeter before plugging anything in.</text>')
+labels.append(f'<text x="30" y="{H - 28}" class="lg">Generated from configs/wiring_v2.toml. The model check {state} '
+              f'(python -m crab.wiring). Currents are estimates. Shared ground wires are omitted.</text>')
+labels.append(f'<text x="30" y="{H - 10}" class="lg">The proposed charge path bypasses the shunt. '
+              f'No charger is approved. See hardware/electronics.md for release blockers.</text>')
 
 svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="Segoe UI, Arial, sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -134,7 +134,9 @@ svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{
 <style>.t{{font-size:15px;font-weight:600;text-anchor:middle;fill:#222}} .s{{font-size:12px;text-anchor:middle;fill:#444}}
 .w{{font-size:12px;font-weight:600}} .lg{{font-size:12px;fill:#333}} .h{{font-size:20px;font-weight:700;fill:#222}}</style></defs>
 <rect width="{W}" height="{H}" fill="#fafafa"/>
-<text x="30" y="34" class="h">Pinch v2 - wiring (generated from the netlist)</text>
+<text x="30" y="34" class="h">Pinch v2 - wiring model</text>
+<rect x="326" y="8" width="854" height="36" rx="6" fill="#8b181a"/>
+<text x="753" y="33" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">MODEL ONLY / HOLD - Do not wire, power or charge from this diagram</text>
 {chr(10).join(wires)}
 {chr(10).join(parts)}
 {chr(10).join(labels)}

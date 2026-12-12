@@ -1,3 +1,6 @@
+# MODEL ONLY / HOLD - no assembly, power or charging. See hardware/electronics.md.
+# The raw 2S rail exceeds the candidate leg servo rating. The two regulators need at least 7 V.
+# The unapproved dock path bypasses the discharge shunt. A netlist pass cannot prove safe operation.
 # The wiring of the v2 robot: every power connection and every signal, as data (docs/dev/ELECTRONICS.md "Wiring").
 # Read and CHECKED by crab/wiring.py (`python -m crab.wiring` prints the result); the circuit simulation of the twin
 # solves its power part every control tick; hardware/wiring_diagram.py draws hardware/wiring.svg from it.
@@ -7,11 +10,11 @@
 # Parts are the names in configs/layout_v2.toml. An edge's length is `"auto"` (the straight distance of its two parts in
 # the layout x rules slack + a service loop) or a number in mm (a bought cable).
 #
-# Power: PACK -> XT60 -> fuse -> shunt (INA219) -> switch -> {hub (7.4 V servo rail), regulator A, regulator B}.
+# Power: PACK -> XT60 -> fuse -> shunt (INA219) -> switch -> {hub (raw 6.4-8.4 V, unsupported), regulator A, regulator B}.
 #   regulator A (5 V): Radxa, audio, and through the Radxa's own 3.3 V pins the sensors
 #   regulator B (5 V): the six arm servos (Feetech STS3032 bus servos, IDs 13-18), on their own hub headers (never joined to
-#     the 7.4 V leg headers); their signal pins join the same one-wire bus as the legs. A torque limit in each servo
-#     (electronics.toml arm_servo.torque_limit_permille) keeps six stalled arms inside the 5 A regulator: crab/wiring.py checks it.
+#     the leg headers). Their signal pins join the same one-wire bus as the legs. The model estimates arm current from
+#     electronics.toml arm_servo.torque_limit_permille. The actual current and contact force need independent verification.
 #   the face: a Waveshare 6.25 inch HDMI panel in the hinged lid, 5 V from regulator A over its USB-C power lead, micro-HDMI
 #     from the Radxa through the lid hinge (touch could come later over USB: a note, nothing wired)
 # Return (ground) conductors are the same wire as the supply ones: the resistance of an edge is a loop.

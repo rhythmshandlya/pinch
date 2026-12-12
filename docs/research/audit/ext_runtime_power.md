@@ -1,5 +1,9 @@
 # External audit: on-robot runtime, power and safety (A1, A2 hardware side, A3, C11)
 
+> **Historical research.** The proposed changes to charging supervision and power wiring below are
+> superseded. All physical charging is on hold. A discharge-path shunt alone cannot verify a separate
+> charge path. See [decision 121](../../DECISIONS.md) and [verification limits](../../dev/VERIFICATION.md).
+
 Date 2026-11-21. Scope: topics (a) to (h). Method: read the repo, then about 35 web fetches/searches and `gh api` checks.
 Rule used: a source is VERIFIED only if I fetched the page or read it with `gh api`. Facts taken from a search-result summary
 are marked "(search only)". Anything from memory is marked UNVERIFIED. Prices are rough INR estimates (marked est.) unless I saw a listing.

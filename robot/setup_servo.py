@@ -1,16 +1,12 @@
 """Prepare ONE new servo at a time, before it goes into the robot.
 
-    python robot/setup_servo.py --id 2                 # real servo on the Waveshare bus servo adapter (COM3 / /dev/ttyUSB0)
-                                                       # (all 18: legs IDs 1-12, arms IDs 13-18)
-    python robot/setup_servo.py --id 2 --rehearse      # same steps against an emulated new servo
+    python robot/setup_servo.py --id 2 --rehearse      # emulated new servo
 
-1. Connect only this servo to the Waveshare bus servo adapter (new servos are all ID 1). A leg servo (STS3215)
-   runs from the 2S pack (6.4-8.4 V); an arm servo (STS3032) runs from the 5 V regulator, NEVER from the pack.
+1. Use rehearsal until the exact servo and compatible supply have been verified. The proposed raw
+   2S pack exceeds the listed leg servo rating. Do not power either variant directly from that pack.
 2. The script sets its ID, writes the settings below (its voltage limits, and for an arm servo its torque limit),
-   and moves it to the centre
-   position (0 rad). Keep it powered while you fit the horn and link in the "straight"
-   calibration orientation, so offsets stay small.
-3. Put a sticker with the ID on the servo.
+   and leaves torque off. Physical setup requires --verified-supply.
+3. Centering and horn installation await a reviewed mechanical procedure.
 
 Register values are explained in hardware/electronics.md.
 """
@@ -25,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 from crab.params import PARAMS, servo_for  # noqa: E402
 from robot.feetech_bus import MODELS, FeetechBus  # noqa: E402
-from robot.servos import SERVO_IDS  # noqa: E402
+from robot.servos import SERVO_IDS, supply_range  # noqa: E402
 
 SETTINGS = {           # register -> value
     "p_gain": 32, "i_gain": 0, "d_gain": 0,
@@ -38,20 +34,7 @@ CLAW_SETTINGS = {"overload_torque": 25}
 # read back from every servo and logged: the dead band feeds the simulator's servo model, the protection values tell
 # whether a leg can lose torque in a long hard hold (the get-up)
 REPORT = ("cw_dead_zone", "ccw_dead_zone", "overload_torque", "protection_time", "protective_torque")
-# Max / min input voltage (registers 14 / 15, 0.1 V units), per servo, for the rail it runs on. Outside them the servo
-# cuts its torque and flags a voltage error; the firmware's own supply check (robot/crab_robot.py V_STOP, 92 % of the
-# rail) stops the robot first, so these only catch a real fault.
-#   legs, STS3215 (7.4 V part) straight on the 2S pack, 6.4 V (empty, firmware stop) to 8.4 V (full charge). Feetech
-#     rates it at 7.4 V (19.5 kg*cm @ 7.4 V, https://www.feetechrc.com/en/2020-05-13_56655.html); its factory limits are
-#     80 / 40 = 8.0 V / 4.0 V (STS memory table, register 14 "if set to 80 the maximum working voltage is limited to
-#     8.0 V", https://docs.rs/crate/st3215/latest/source/src/registers.rs; register 15 default 40 also in
-#     https://docs.waveshare.com/Memory_Map_Explanation/ST_Servo_Memory_Map_Explanation), so a fresh servo would refuse
-#     a fully charged pack. 8.6 V: just above a full 2S pack; 5.5 V: well under the firmware's stop.
-#   arms, STS3032 on the 5 V rail B: rated 4.8-6 V ("Operating Voltage Range: 4.8-6V",
-#     https://evelta.com/sts3032-6v-4-5kg-360deg-serial-bus-servo-motor). 6.0 V max: above it rail B has failed (the
-#     pack is 6.4-8.4 V), and the servo refuses rather than cooks; 4.5 V min, a little under the rated 4.8 V so that a
-#     brief sag on the wires does not drop an arm, still under the firmware's 4.6 V stop.
-VOLTAGE_LIMITS = {"STS3215M6": (86, 55), "STS3032T": (60, 45)}
+# Registers 14/15 use tenths of a volt. A protection setting cannot extend a rated supply range.
 
 
 def voltage_limits(sid):
@@ -59,7 +42,10 @@ def voltage_limits(sid):
     joint = {v: k for k, v in SERVO_IDS.items()}.get(sid)
     if joint is None:
         raise SystemExit(f"ID {sid} is not one of the robot's servos (1-{len(SERVO_IDS)})")
-    return VOLTAGE_LIMITS[servo_for(joint).name]
+    low, high = supply_range(sid)
+    if servo_for(joint).name == "STS3215M6":
+        low = max(low, 5.5)  # retain the existing conservative leg undervoltage setting
+    return round(high * 10), round(low * 10)
 
 
 def setup(bus: FeetechBus, target_id: int, current_id: int = 1, log=print, torque_permille=None, claw=False):
@@ -68,6 +54,9 @@ def setup(bus: FeetechBus, target_id: int, current_id: int = 1, log=print, torqu
     claw: also write CLAW_SETTINGS (the stalled-grip protection)."""
     if not bus.ping(current_id):
         raise SystemExit(f"no servo answers at ID {current_id} - is exactly one servo connected and powered?")
+    bus.write(current_id, "torque_enable", 0)
+    if bus.read(current_id, "torque_enable") != 0:
+        raise SystemExit("cannot confirm torque off")
     if current_id != target_id:
         bus.set_id(current_id, target_id)
         time.sleep(0.02)
@@ -92,11 +81,10 @@ def setup(bus: FeetechBus, target_id: int, current_id: int = 1, log=print, torqu
         log(f"dead zone {got['cw_dead_zone']}/{got['ccw_dead_zone']} steps (+-{max(got['cw_dead_zone'], got['ccw_dead_zone']) * step:.2f} deg); "
             f"overload: above {got['overload_torque']} % for {got['protection_time'] * 10} ms -> {got['protective_torque']} % "
             f"(write these into the bench log)")
-    bus.write(sid, "torque_enable", 1)
-    bus.write(sid, "goal_position", bus.m.centre)
+    if bus.read(sid, "torque_enable") != 0:
+        raise SystemExit("cannot confirm torque off after setup")
     names = {v: k for k, v in SERVO_IDS.items()}
-    log(f"servo is now ID {sid} ({names.get(sid, '?')}), settings written, centred. "
-        f"Fit the horn/link straight, then label it.")
+    log(f"servo is now ID {sid} ({names.get(sid, '?')}), settings written, torque off.")
     return sid
 
 
@@ -106,7 +94,11 @@ def main():
     ap.add_argument("--port", default="/dev/ttyUSB0")
     ap.add_argument("--current-id", type=int, default=1, help="ID the servo has now (new = 1)")
     ap.add_argument("--rehearse", action="store_true", help="run against an emulated brand-new servo")
+    ap.add_argument("--verified-supply", action="store_true", help="confirm the exact part and supply were verified")
     a = ap.parse_args()
+    if not a.rehearse and not a.verified_supply:
+        ap.error("verify the exact servo and compatible supply before setup, or use --rehearse")
+    vmax, vmin = voltage_limits(a.id)
     from robot.backends import bus_models
     joint = {v: k for k, v in SERVO_IDS.items()}.get(a.id)
     model = bus_models().get(a.id, MODELS[PARAMS.servo.bus_model])     # every servo speaks the STS protocol
@@ -121,7 +113,10 @@ def main():
     else:
         import serial  # pip install pyserial
         port = serial.Serial(a.port, baudrate=1_000_000, timeout=0.05)
-    setup(FeetechBus(port, model), a.id, a.current_id, torque_permille=tl, claw=bool(joint and joint.endswith("_claw")))
+    bus = FeetechBus(port, model)
+    if not a.rehearse and not vmin <= 10 * bus.state(a.current_id)["voltage"] <= vmax:
+        raise SystemExit("servo voltage outside setup limits, no configuration written")
+    setup(bus, a.id, a.current_id, torque_permille=tl, claw=bool(joint and joint.endswith("_claw")))
 
 
 if __name__ == "__main__":

@@ -3,6 +3,9 @@
 Decisions made while finishing Pinch in software, newest last. Each has the reason, so any of them can
 be revisited. **Review** marks the ones worth a second look from you.
 
+> Decisions 121–123 supersede earlier instructions about physical power, servo setup, remote
+> restart, calibration and how to count motion trials. See [current limits](dev/VERIFICATION.md).
+
 ## 2026-11-18: parts and electronics
 
 1. **In-stock redesign.** The HD-1910 and SCS0009 servos and the Pi Zero 2 W were sold out everywhere.
@@ -1719,3 +1722,42 @@ has a check in `robot/firmware_test.py` (now 30 checks) or `robot/selftest.py` (
     - In `crab/gait_jax.py`, apply the same per-foot scaling as `Gait.feasible_scale`. Keep the reference,
       error tolerance and adopted policies unchanged. On `tests/test_gait_jax.py`'s 1,500 steps per gait
       the maximum trot error fell from 0.043 to 8.1e-9 rad or less. Crawl stayed below 3.5e-9 rad.
+
+121. **Require a deliberate physical-backend re-arm and keep the power design on hold. Review.**
+    - A stop before startup left 18 emulated servos enabled. Failed monitors could appear healthy
+      after 1,000 failed reads. The physical service now starts disarmed, checks calibration,
+      posture, feedback and hold readback, and invalidates pending requests on a later stop.
+      HTTP is local and cannot re-arm hardware. A broken link can still prevent torque removal.
+      [SICK's restart guidance](https://cdn.sick.com/media/docs/8/78/678/special_information_guide_for_safe_machinery_en_im0014678.pdf#page=89)
+      motivates deliberate restart. [Nav2's source timeout](https://docs.nav2.org/configuration/packages/collision_monitor/configuring-collision-monitor-node.html)
+      motivates expiring stale observations. The provisional 300 ms bound and the software stop
+      still require physical validation and an independent cutoff.
+    - [Waveshare 33014](https://docs.waveshare.com/ST3215_Servo) lists a 7.4 V maximum.
+      The proposed direct rail reaches 8.4 V. Withdraw the overvoltage test. Retain a provisional
+      4.8–6 V arm interval pending an exact [Feetech variant](https://ftservo.github.io/ftservo-wiki/products/models/st-3032-c036/main/).
+      [7Semi](https://7semi.com/7semi-ap64500-dc-dc-buck-converter-7v-40v-input-5v-5a-output/)
+      lists 7 V minimum input. The modeled low pack is 6.4 V. Resolve these conflicts and the
+      separate charging path before powering anything. Setup leaves torque off.
+    - Both models and the driver use `shunt.ohm`. With the [INA219](https://www.ti.com/lit/ds/symlink/ina219.pdf)
+      scale of 10 µV per count and 2 mΩ, ±1,000 counts gives ±5 A. The previous driver gave ±1 A.
+      See `tests/test_power_interlock.py` for injected faults, startup races and signed conversion checks.
+
+122. **Keep partial calibration and rehearsals separate from hardware evidence.**
+    - A six-second mock record for one actuator passed without measured delay. Require separate trace,
+      heat and delay evidence for both actuator types and an eligible regulator. Operator declarations
+      remain subject to independent verification. [BAM](https://arxiv.org/abs/2410.08650) and
+      [Tan et al.](https://arxiv.org/abs/1804.10332) motivate measured actuator dynamics and latency.
+    - The explicit 12-servo profile saves separately. Full calibration requires 18, including the arms.
+      Rehearsal recovered offsets to within 0.04° in both profiles. See `tests/test_bench_records.py`
+      for missing IDs, duplicate traces, invalid durations and a complete control record.
+
+123. **Keep every requested motion trial and identify the controller that ran.**
+    - [Henderson et al.](https://arxiv.org/abs/1709.06560) and
+      [Agarwal et al.](https://arxiv.org/abs/2108.13264) motivate reproducible comparisons across seeds.
+      Bind world resumes to the code, model, configuration, policies and seed list. Keep lost and invalid
+      attempts in the denominator. Fail on absent candidates and explicit invalid simulation states.
+    - Use the runtime motion loop. For recovery, require 196/200 within 2 s plus a 2 s upright hold.
+      Place obstacles beyond the leading foot and measure clearance at the trailing foot. Require
+      support during the last 0.4 s of a 1.5 s stop. These are simulation checks pending calibration.
+      `tests/test_evaluation_integrity.py` covers a 195/200 rejection, a 196/200 pass, a dropped
+      baseline, unsupported resets and stale resumes. No policy or golden trace was changed.

@@ -4,7 +4,9 @@
 <style>.t{font-size:15px;font-weight:600;text-anchor:middle;fill:#222} .s{font-size:12px;text-anchor:middle;fill:#444}
 .w{font-size:12px;font-weight:600} .lg{font-size:12px;fill:#333} .h{font-size:20px;font-weight:700;fill:#222}</style></defs>
 <rect width="1500" height="1120" fill="#fafafa"/>
-<text x="30" y="34" class="h">Pinch v2 - wiring (generated from the netlist)</text>
+<text x="30" y="34" class="h">Pinch v2 - wiring model</text>
+<rect x="326" y="8" width="854" height="36" rx="6" fill="#8b181a"/>
+<text x="753" y="33" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">MODEL ONLY / HOLD - Do not wire, power or charge from this diagram</text>
 <path d="M200,95 L260,95" fill="none" stroke="#d62728" stroke-width="3" marker-end="url(#a)"/>
 <path d="M380,95 L440,95" fill="none" stroke="#d62728" stroke-width="3" marker-end="url(#a)"/>
 <path d="M570,95 L630,95" fill="none" stroke="#d62728" stroke-width="3" marker-end="url(#a)"/>
@@ -33,8 +35,8 @@
 <text x="115.0" y="113" class="s">BMS inside, 7.4 V (6.4-8.4)</text>
 <rect x="260" y="60" width="120" height="70" rx="8" fill="#fdecea" stroke="#333" stroke-width="1.6"/>
 <text x="320.0" y="80" class="t">XT60</text>
-<text x="320.0" y="98" class="s">pack plug + robot</text>
-<text x="320.0" y="113" class="s">socket</text>
+<text x="320.0" y="98" class="s">model only</text>
+<text x="320.0" y="113" class="s">plug mismatch</text>
 <rect x="440" y="60" width="130" height="70" rx="8" fill="#fdecea" stroke="#333" stroke-width="1.6"/>
 <text x="505.0" y="80" class="t">15 A fuse</text>
 <text x="505.0" y="98" class="s">ATC blade, in a holder</text>
@@ -42,24 +44,24 @@
 <rect x="630" y="60" width="150" height="70" rx="8" fill="#fdecea" stroke="#333" stroke-width="1.6"/>
 <text x="705.0" y="80" class="t">INA219 + shunt</text>
 <text x="705.0" y="98" class="s">2 mOhm, I2C 0x40</text>
-<text x="705.0" y="113" class="s">reads the whole pack</text>
+<text x="705.0" y="113" class="s">discharge path only</text>
 <rect x="840" y="60" width="130" height="70" rx="8" fill="#fdecea" stroke="#333" stroke-width="1.6"/>
 <text x="905.0" y="80" class="t">Main switch</text>
 <text x="905.0" y="98" class="s">20 A rocker</text>
 <text x="905.0" y="113" class="s">back wall</text>
 <rect x="900" y="260" width="250" height="110" rx="8" fill="#fff8e1" stroke="#333" stroke-width="1.6"/>
 <text x="1025.0" y="280" class="t">Servo hub</text>
-<text x="1025.0" y="298" class="s">12 leg headers: 7.4 V from the pack</text>
-<text x="1025.0" y="313" class="s">6 arm headers: 5 V from regulator B (not joined)</text>
-<text x="1025.0" y="328" class="s">all 18 bus signal pins joined; 2 x 1000 uF</text>
+<text x="1025.0" y="298" class="s">12 legs: raw 6.4-8.4 V UNSUPPORTED</text>
+<text x="1025.0" y="313" class="s">6 arms: separate 5 V from regulator B</text>
+<text x="1025.0" y="328" class="s">1 shared bus, 2 x 1000 uF</text>
 <rect x="440" y="260" width="210" height="70" rx="8" fill="#f3e5f5" stroke="#333" stroke-width="1.6"/>
 <text x="545.0" y="280" class="t">5 V regulator A</text>
-<text x="545.0" y="298" class="s">AP64500 module, 5 A</text>
+<text x="545.0" y="298" class="s">AP64500, 5 A, 7 V min input</text>
 <text x="545.0" y="313" class="s">computer, audio, sensors</text>
 <rect x="600" y="400" width="210" height="70" rx="8" fill="#fff3e0" stroke="#333" stroke-width="1.6"/>
 <text x="705.0" y="420" class="t">5 V regulator B</text>
-<text x="705.0" y="438" class="s">AP64500 module, 5 A</text>
-<text x="705.0" y="453" class="s">six arm servos, torque-limited</text>
+<text x="705.0" y="438" class="s">AP64500, 5 A, 7 V min input</text>
+<text x="705.0" y="453" class="s">arm load unverified</text>
 <rect x="1230" y="40" width="240" height="62" rx="8" fill="#fffde7" stroke="#333" stroke-width="1.6"/>
 <text x="1350.0" y="60" class="t">Front-left leg</text>
 <text x="1350.0" y="78" class="s">IDs 1, 2, 3: 3 x STS3215</text>
@@ -84,7 +86,7 @@
 <text x="590.0" y="660" class="t">Radxa ZERO 3W</text>
 <text x="590.0" y="678" class="s">5 V in on pins 2 + 4, GND 6 + 9 (two wires each)</text>
 <text x="590.0" y="693" class="s">3.3 V out on pins 1 + 17 to the sensors</text>
-<text x="590.0" y="708" class="s">regulator A to Radxa: 22 AWG 150 mm, up to 0.9 A</text>
+<text x="590.0" y="708" class="s">regulator A to Radxa: 22 AWG 125 mm, up to 0.9 A</text>
 <text x="590.0" y="723" class="s">USB-C host to the servo driver board</text>
 <text x="590.0" y="738" class="s">CSI flex to the camera</text>
 <text x="590.0" y="753" class="s">micro-HDMI to the face panel</text>
@@ -124,16 +126,16 @@
 <rect x="1230" y="800" width="240" height="70" rx="8" fill="#f1f8e9" stroke="#333" stroke-width="1.6"/>
 <text x="1350.0" y="820" class="t">Touch + dock</text>
 <text x="1350.0" y="838" class="s">MPR121 on i2c3: 6 copper pads</text>
-<text x="1350.0" y="853" class="s">pogo pins -> pack charge lead</text>
+<text x="1350.0" y="853" class="s">Dock unapproved. Keep unpowered.</text>
 <text x="230" y="69" class="w" fill="#d62728">14 AWG 150 mm</text>
-<text x="410" y="87" class="w" fill="#d62728">101 mm</text>
-<text x="600" y="87" class="w" fill="#d62728">172 mm</text>
-<text x="810" y="87" class="w" fill="#d62728">128 mm</text>
-<text x="935" y="187" class="w" fill="#ff7f0e">trunk 14 AWG 159 mm, up to 15.0 A</text>
+<text x="410" y="87" class="w" fill="#d62728">110 mm</text>
+<text x="600" y="87" class="w" fill="#d62728">169 mm</text>
+<text x="810" y="87" class="w" fill="#d62728">120 mm</text>
+<text x="935" y="187" class="w" fill="#ff7f0e">trunk 14 AWG 152 mm, up to 15.0 A</text>
 <text x="720" y="154" class="w" fill="#d62728">20 AWG 125 mm</text>
-<text x="770" y="274" class="w" fill="#d62728">20 AWG 168 mm, up to 2.6 A</text>
-<text x="865" y="514" class="w" fill="#9467bd">20 AWG 99 mm</text>
-<text x="1205" y="334" class="w" fill="#ff7f0e">7.4 V</text>
+<text x="770" y="274" class="w" fill="#d62728">20 AWG 209 mm, up to 2.6 A</text>
+<text x="865" y="514" class="w" fill="#9467bd">20 AWG 147 mm</text>
+<text x="1205" y="334" class="w" fill="#ff7f0e">HOLD</text>
 <text x="444" y="525" class="w" fill="#9467bd">5 V</text>
 <text x="395" y="682" class="w" fill="#17becf">USB-C</text>
 <text x="600" y="554" class="w" fill="#e6b800">bus signal (18 servos)</text>
@@ -152,6 +154,6 @@
 <line x1="930" y1="1064" x2="956" y2="1064" stroke="#2ca02c" stroke-width="4"/><text x="962" y="1069" class="lg">I2S</text>
 <line x1="1080" y1="1064" x2="1106" y2="1064" stroke="#e377c2" stroke-width="4"/><text x="1112" y="1069" class="lg">HDMI</text>
 <line x1="1230" y1="1064" x2="1256" y2="1064" stroke="#333333" stroke-width="4"/><text x="1262" y="1069" class="lg">camera flex</text>
-<text x="30" y="1092" class="lg">Generated from configs/wiring_v2.toml; the netlist check passes (python -m crab.wiring). "up to" = the current a wire can carry at worst: sustained, capped by the fuse.</text>
-<text x="30" y="1110" class="lg">Every board also shares GND (black wires, not drawn). Check polarity with the multimeter before plugging anything in.</text>
+<text x="30" y="1092" class="lg">Generated from configs/wiring_v2.toml. The model check passes (python -m crab.wiring). Currents are estimates. Shared ground wires are omitted.</text>
+<text x="30" y="1110" class="lg">The proposed charge path bypasses the shunt. No charger is approved. See hardware/electronics.md for release blockers.</text>
 </svg>

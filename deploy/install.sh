@@ -53,8 +53,5 @@ echo "== service"
 cp deploy/pinch.service /etc/systemd/system/pinch.service
 systemctl daemon-reload
 systemctl enable pinch.service
-echo "Done. Calibrate first, with the firmware's own Python (it saves /var/lib/pinch/calibration.json;"
-echo "the firmware refuses to start without it):"
-echo "    sudo $DEST/venv/bin/python $DEST/robot/calibrate.py                    (then --check-directions)"
-echo "    sudo $DEST/venv/bin/python $DEST/robot/calibrate_camera.py             (the fisheye camera, with the printed checkerboard)"
-echo "then: sudo systemctl start pinch    (logs: journalctl -u pinch -f;  status: curl localhost:8080/status)"
+echo "Installed. Hardware remains on hold. Review docs/dev/VERIFICATION.md before any physical use."
+echo "The service needs full calibration and boots disarmed. HTTP on localhost cannot arm it."

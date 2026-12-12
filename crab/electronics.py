@@ -229,7 +229,7 @@ class Power:
         self.r_wire = float(g("regulator.wiring_resistance_ohm"))
         self.r_over = float(g("regulator.overload_droop_ohm"))
         self.p_computer = float(g("regulator.computer_load_w"))
-        self.shunt = float(g("power_monitor.shunt_ohm"))
+        self.shunt = float(g("shunt.ohm"))
         self.q_bus = float(g("power_monitor.bus_voltage_step_v"))
         self.q_shunt = float(g("power_monitor.shunt_voltage_step_v"))
         self.shunt_noise = float(g("power_monitor.shunt_noise_v"))

@@ -1,5 +1,9 @@
 # Electronics in the twin
 
+> **Simulation only.** Direct pack drive is on hold. The modeled pack reaches 8.4 V and the
+> [listed leg actuator](https://docs.waveshare.com/ST3215_Servo) is specified up to 7.4 V.
+> Treat the high-voltage predictions as extrapolations. See [verification limits](VERIFICATION.md).
+
 > Two chapters. The first is the part models: delays, noise, steps and the battery, switched on with `realism="datasheet"`. The second, "Every part inside the body", is where every part sits, the wiring as data with checks, and the power circuit solved from it.
 
 The digital twin used to have perfect electronics: no command delay, an exact IMU, joint angles without steps, a
@@ -437,8 +441,8 @@ and discharge curve, the BMS limit, every connector's rating and contact resista
 regulator's dropout and light-load efficiency, the computer's power per activity, its brown-out voltage and boot time, the 3.3 V pin budget,
 the servo's idle current and sustained current, the IMU's fusion time constant, the 60 g harness.
 
-Only the real parts settle: the STS3215's behaviour at 8.4 V (the model was fitted at 7.4 V; the torque and speed scaling above is the motor
-equation, the firmware's PWM limit is a guess), the pack's true resistance and BMS cut-off under a 16 A pulse, the regulator modules' real
+The STS3215 model was fitted at 7.4 V. Use only a verified supply within the exact actuator's operating range in any
+future fixture. Open items include the PWM limit, the pack's resistance and protection behavior, the regulator modules' real
 minimum input, what the Radxa does at 4.5-4.8 V, whether a 15 A fuse in this holder survives the get-up, how much of the walking supply
 current is switching loss, the shunt's accuracy, whether `i2c-gpio` at 400 kHz is stable beside the BNO055 bus, clock stretching on the RK3566,
 and every outline in the placement table that is an estimate.

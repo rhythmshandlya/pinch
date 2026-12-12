@@ -10,6 +10,7 @@ SimBackend (MuJoCo) unchanged.
 """
 
 import logging
+import threading
 import time
 from math import radians
 
@@ -58,7 +59,7 @@ def joint_limits():
 
 class SafetyStop(RuntimeError):
     """kind: "battery" (the pack is empty: the firmware also shuts the computer down), "bus_voltage",
-    "temperature", "servo_bus" or "stopped"."""
+    "temperature", "servo_bus", "monitor" or "stopped"."""
 
     def __init__(self, why, kind="other"):
         super().__init__(why)
@@ -68,7 +69,7 @@ class SafetyStop(RuntimeError):
 class Crab:
     def __init__(self, backend, calibration=None, com_offset=(0.015, 0.0)):
         self.hw = backend
-        self.cal = calibration or Calibration.load()
+        self.cal = calibration or Calibration.load(required=getattr(backend, "local_arm_required", False))
         self.lo, self.hi = joint_limits()
         self.q_cmd = STAND.copy()
         self.com_offset = np.asarray(com_offset)
@@ -77,6 +78,9 @@ class Crab:
         self.ticks = 0                              # 20 ms ticks so far (keys the per-tick state cache)
         self._state_tick, self._state = -1, None
         self.stopped = False                        # a safety stop happened: nothing moves any more
+        self.paused = bool(getattr(backend, "local_arm_required", False))
+        self._output = threading.RLock()
+        self.stop_epoch = 0
 
     # -- conversions ------------------------------------------------------
     def state(self):
@@ -97,8 +101,20 @@ class Crab:
         return q, st
 
     def _send(self, q):
-        self.hw.write_positions({SERVO_IDS[j]: self.cal.joint_to_servo(j, float(q[i]))
-                                 for i, j in enumerate(JOINT_NAMES)})
+        with self._output:
+            if self.paused or self.stopped:
+                return
+            self._monitor_check()
+            try:
+                self.hw.write_positions({SERVO_IDS[j]: self.cal.joint_to_servo(j, float(q[i]))
+                                         for i, j in enumerate(JOINT_NAMES)})
+            except OSError as e:
+                self.emergency_stop(f"servo write: {e}", "servo_bus")
+
+    def _monitor_check(self, *, fresh=False):
+        check = getattr(self.hw, "monitor_fault", None)
+        if check is not None and (reason := check(fresh=fresh)):
+            self.emergency_stop(reason, "monitor")
 
     # -- the safety-checked tick -----------------------------------------
     def tick(self, q_target):
@@ -139,7 +155,6 @@ class Crab:
 
     arm_blocks = 0                                   # how often the arm guard held the arms
     bad_targets = 0                                  # how often a NaN / infinite / mis-sized target was held
-    paused = False                                   # a user emergency stop is on (pause / resume)
 
     def idle_tick(self):
         """One 20 ms tick that sends nothing (paused): time and the world still move on."""
@@ -154,33 +169,91 @@ class Crab:
         """User emergency stop: torque off at once (Pinch goes limp and settles on its belly) and send nothing
         until resume(). Unlike a safety stop for a fault, this one can be undone."""
         log.warning("EMERGENCY STOP (%s): torque off", why)
-        self.paused = True
+        with self._output:
+            self.stop_epoch += 1
+            self.paused = True
+            self._disable()
+
+    def _disable(self):
         try:
             self.hw.torque(False)
         except OSError as e:
+            self.stopped = True
             log.error("torque off failed: %s", e)
 
-    def resume(self):
-        """Torque back on from wherever the joints are now (the caller eases it back to standing)."""
-        if not self.paused or self.stopped:
+    def _arm(self, *, resuming, epoch):
+        # Do not hold the output lock across sensor reads. A stop during preflight must invalidate the request.
+        if self.stopped or self.paused != resuming or self.stop_epoch != epoch:
             return False
-        q, _ = self.read_joints()
-        self.q_cmd = np.clip(q, self.lo, self.hi)
-        self.hw.torque(True)
-        self.paused = False
-        log.warning("resumed after the emergency stop")
-        return True
+        if getattr(self.hw, "local_arm_required", False) and any(
+                self.cal.sign.get(j) not in (-1, 1) or not np.isfinite(self.cal.offset.get(j, np.nan)) for j in JOINT_NAMES):
+            self.emergency_stop("invalid calibration", "servo_bus")
+        self._state_tick = -1
+        q, st = self.read_joints()
+        if not np.isfinite(q).all() or any(not np.isfinite(s.temperature) or s.temperature > TEMP_STOP for s in st.values()):
+            self.emergency_stop("bad joint position or temperature", "temperature")
+        pack = self.hw.battery_voltage() if hasattr(self.hw, "battery_voltage") else None
+        if hasattr(self.hw, "monitor_fault"):
+            _, down = self.hw.read_imu()
+            self._monitor_check(fresh=True)
+            if down[2] >= -0.9:
+                self.emergency_stop("IMU not level for startup", "monitor")
+        if pack is None or not np.isfinite(pack):
+            self.emergency_stop("missing pack voltage", "monitor")
+        if pack <= BATT_STOP:
+            self.emergency_stop("battery too low for startup", "battery")
+        for sid, s in st.items():
+            if not np.isfinite(s.voltage) or s.voltage < V_STOP * V_NOMINAL[sid]:
+                self.emergency_stop("servo bus voltage insufficient for startup", "bus_voltage")
+        if getattr(self.hw, "local_arm_required", False):
+            if (np.any(q < self.lo) or np.any(q > self.hi) or np.any(q[TIBIAS] + q[FEMURS] < SHIN_MIN)
+                    or not arms_clear(q[ARM_L], q[ARM_R])):
+                self.emergency_stop("starting pose outside motion limits", "servo_bus")
+            try:
+                with self._output:
+                    if self.stopped or self.paused != resuming or self.stop_epoch != epoch:
+                        return False
+                    self.hw.preload_hold(st)
+                self.hw.verify_hold(st)
+                self._state_tick = -1
+                current, latest = self.read_joints()
+                if (not np.isfinite(current).all() or np.any(np.abs(current - q) > MAX_STEP)
+                        or any(not np.isfinite(s.temperature) or s.temperature > TEMP_STOP
+                               or s.voltage < V_STOP * V_NOMINAL[i] for i, s in latest.items())):
+                    self.emergency_stop("pose or servo conditions changed during preflight", "servo_bus")
+            except OSError as e:
+                self.emergency_stop(f"hold failed: {e}", "servo_bus")
+        with self._output:
+            if self.stopped or self.paused != resuming or self.stop_epoch != epoch:
+                return False
+            self._monitor_check(fresh=True)
+            self.q_cmd = np.clip(q, self.lo, self.hi)
+            try:
+                self.hw.torque(True)
+            except OSError as e:
+                self.emergency_stop(f"torque enable failed: {e}", "servo_bus")
+            self.paused = False
+            return True
+
+    def resume(self, *, epoch=None):
+        """Explicit re-arm from fresh readings. A newer stop cancels a queued request."""
+        return self._arm(resuming=True, epoch=self.stop_epoch if epoch is None else epoch)
     last_wait = 0.0
 
     def _check_health(self):
         if int(round(self.t / DT)) % 10:                   # every 0.2 s is plenty
             return
-        _, st = self.read_joints()
+        q, st = self.read_joints()
+        if not np.isfinite(q).all() or any(not np.isfinite([s.temperature, s.voltage]).all() for s in st.values()):
+            self.emergency_stop("invalid joint feedback", "servo_bus")
         self.servo_temp = {j: float(st[SERVO_IDS[j]].temperature) for j in JOINT_NAMES}   # C (the mind reads it)
         low = min(st, key=lambda i: st[i].voltage / V_NOMINAL[i])     # the servo furthest below its own supply
         volts, frac = st[low].voltage, st[low].voltage / V_NOMINAL[low]
         temp = max(s.temperature for s in st.values())
         batt = self.hw.battery_voltage() if hasattr(self.hw, "battery_voltage") else None
+        if hasattr(self.hw, "monitor_fault"):
+            self.hw.read_imu()
+            self._monitor_check()
         if temp > TEMP_STOP:
             self.emergency_stop(f"servo temperature {temp:.0f} C", "temperature")
         pack_low = batt is not None and batt < BATT_STOP
@@ -197,11 +270,10 @@ class Crab:
 
     def emergency_stop(self, why, kind="other"):
         log.error("SAFETY STOP: %s -> torque off", why)
-        self.stopped = True
-        try:
-            self.hw.torque(False)
-        except OSError as e:                        # the bus itself may be what failed
-            log.error("torque off failed: %s", e)
+        with self._output:
+            self.stop_epoch += 1
+            self.stopped = True
+            self._disable()
         raise SafetyStop(why, kind)
 
     # -- behaviours ------------------------------------------------------
@@ -214,14 +286,9 @@ class Crab:
             self.tick(q0 + (q1 - q0) * s)
 
     def start(self):
-        """Read where the joints actually are, enable torque, ease into the stand pose.
-        The arm servos can't say where they are: they are assumed in the rest pose shutdown()
-        left them in (if not, they snap there at their own speed when torque comes on)."""
-        self.q_cmd = REST.copy()
-        q, _ = self.read_joints()
-        self.q_cmd = np.clip(q, self.lo, self.hi)
-        self.hw.torque(True)
-        self.move_to(STAND, 2.0)
+        """On an automatic-start backend, check all joints and ease into stand unless inhibited."""
+        if self._arm(resuming=False, epoch=self.stop_epoch):
+            self.move_to(STAND, 2.0)
 
     def play_emote(self, name, loops=1):
         emo = EMOTES[name]
@@ -250,10 +317,12 @@ class Crab:
         """Sit down gently, then release the servos. After a safety stop it doesn't move at all (and so
         never re-enables torque): it only makes sure torque is off."""
         try:
-            if not self.stopped:
+            if not self.stopped and not self.paused:
                 self.move_to(REST, 1.5)
         finally:
-            self.hw.torque(False)
+            with self._output:
+                self.stopped = True
+                self._disable()
             if hasattr(self.hw, "close"):
                 self.hw.close()
 

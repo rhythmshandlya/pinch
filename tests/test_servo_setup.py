@@ -24,3 +24,12 @@ def test_leg_keeps_factory_overload():
     assert sid == 2 and bus.ping(2)
     assert bus.read(sid, "overload_torque") == 80
     assert bus.read(sid, "protective_torque") == 20
+
+
+def test_configuration_never_centres_or_energizes_the_servo():
+    port = EmulatedPort(STS3215, [1])
+    servo = port.servos[1]
+    servo._put("goal_position", 1234)
+    servo._put("torque_enable", 1)
+    setup(FeetechBus(port, STS3215), 2, log=lambda *_: None)
+    assert servo._get("torque_enable") == 0 and servo._get("goal_position") == 1234

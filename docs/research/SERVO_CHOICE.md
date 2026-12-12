@@ -191,5 +191,5 @@ regulated 7.4 V rail is required, not optional.
 
 The choice stands (decision 100): the in-stock 7.4 V Waveshare ST3215 matches the C001's speed and gear figures, so it
 is probably the fitted version; the servo bench (first order) confirms it before the other 12 are bought. Since
-section 9 was written the power design changed: the servos now run straight from the 2S pack (docs/research/BOM_CHANGE.md),
-so a full pack's 8.4 V on a 7.4 V servo is a bench test (one hour at 8.4 V) rather than a required regulator.
+section 9 was written the simulated power design changed. The proposed direct pack connection and
+overvoltage test are withdrawn. See the [hardware hold](../../hardware/electronics.md) before any further work.

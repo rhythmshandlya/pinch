@@ -360,8 +360,8 @@ def _window(a, times, end):
 
 
 # --------------------------------------------------------------------------------------------------- one run
-def run(sc, seed, camera=False, record=False):
-    """One run of a scenario: its seed picks the world, the event times and the variables."""
+def run(sc, seed, camera=False, record=False, *, validate=None, policies=True, realism="ideal"):
+    """One scenario. Bench callers can inspect startup, explicit resets and every control tick."""
     from pinch.memory import Memory
     from pinch.twin import PinchSim
     from sim.worlds.live import Life
@@ -372,10 +372,18 @@ def run(sc, seed, camera=False, record=False):
     tl, times = timeline(sc, rng, vars_)
     asserts = [_fmt(a, vars_) for a in sc.asserts]
     mem = Memory(path=Path(tempfile.mkdtemp()) / "memory.json") if sc.memory == "file" else Memory(path=None)
-    sim = PinchSim(memory=mem, world=w, props=list(sc.props), seed=seed,
+    sim = PinchSim(memory=mem, world=w, props=list(sc.props), seed=seed, policies=policies, realism=realism,
                    world_opts=dict(visual=camera, people=sc.people or camera, fisheye=camera))
+    if validate:
+        validate(sim, "start")
     life = Life(sim, camera=camera) if (sc.people or camera) else None
-    hook = life.step if life else None
+
+    def hook(current):
+        if validate:
+            validate(current, "tick")
+        if life:
+            life.step(current)
+
     sim.run(STAND_S, every=hook)
     t0 = sim.t                                          # the scenario's clock starts once it stands
     abs_times = {k: t0 + v for k, v in times.items()}
@@ -391,6 +399,8 @@ def run(sc, seed, camera=False, record=False):
             while pending and t0 + pending[0][0] <= sim.t + 1e-9:
                 _, ev = pending.pop(0)
                 _act(sim, life, ev, rng, ctx)
+                if validate and ev["do"] == "flip":
+                    validate(sim, "flip")
             nxt = min([end] + [t0 + p[0] for p in pending] + [sim.t + MONITOR_DT])
             dt = max(nxt - sim.t, 0.02)
             mt = ctx["meeting"]
@@ -419,7 +429,7 @@ def run(sc, seed, camera=False, record=False):
             ok = _check(sim, ctx, pred, t0, sim.t)
         elif id(a) in seen:
             vals = [v for _, v in seen[id(a)]]
-            ok = any(vals) if kind == "eventually" else all(vals) if kind == "always" else not any(vals)
+            ok = bool(vals) and (any(vals) if kind == "eventually" else all(vals) if kind == "always" else not any(vals))
         else:                                            # a trace predicate over the window
             v = _check(sim, ctx, pred, a0, a1)
             ok = v if kind in ("eventually", "always") else not v
@@ -427,7 +437,7 @@ def run(sc, seed, camera=False, record=False):
     if life is not None and life.cam is not None:
         life.cam.close()
     return dict(scenario=sc.name, seed=seed, world=w.name, kind=w.kind, things=len(w.things),
-                ok=error is None and all(r["ok"] for r in results), error=error, asserts=results,
+                ok=error is None and bool(results) and all(r["ok"] for r in results), error=error, asserts=results,
                 events={k: round(v, 2) for k, v in times.items()}, vars=vars_, falls=sim.falls,
                 seconds=round(time.time() - t_start, 1))
 

@@ -5,7 +5,7 @@
 #   source = "measured"  : someone measured this part (a public data set); ref is where.
 #   source = "datasheet" : printed in the maker's datasheet or product page; ref is the URL.
 #   source = "estimate"  : our own reasoning; `why` says how we got it. Replace when a real number exists.
-# Plain keys (count = 5, cells = 2, shunt_ohm) are design facts of our own build, not measurements.
+# Plain keys (count = 5, cells = 2) are design facts of our own build, not measurements.
 # Datasheet and measured values below were read on 2026-11-21 from the ref given (BNO055 datasheet rev 1.8,
 # INA219 datasheet SBOS448G, MPR121 datasheet, Feetech and Pololu product pages, the Rhoban BAM JSON files).
 # The ST VL53L0X datasheet itself could not be fetched that day: its numbers come from Pololu's product page
@@ -104,9 +104,8 @@ reliable_range_m = {value = 0.4, unit = "m", source = "datasheet", why = "ST VL5
 dropout_short = {value = 0.002, unit = "probability per reading", source = "estimate", why = "needs bench: a very occasional invalid reading even on a good surface; the datasheet only guarantees a detection rate of at least 94 % inside the Table 11 range, so our 0.2 % is far inside that bound: count invalid readings on the bench", ref = "https://www.pololu.com/file/0J1187/vl53l0x.pdf"}
 dropout_at_max = {value = 0.5, unit = "probability per reading", source = "estimate", why = "needs bench: chance of no answer at the end of the working range, rising linearly from reliable_range_m; the datasheet gives only the 94 % minimum detection rate (Table 11), not the shape beyond it: measure on a dark floor", ref = "https://www.pololu.com/file/0J1187/vl53l0x.pdf"}
 
-# ---- battery monitor: TI INA219 with the 10 mOhm shunt (hardware/BOM.md) -----------------------------------
+# ---- battery monitor: TI INA219. Both models and the driver use [shunt].ohm below. --------------------------
 [power_monitor]
-shunt_ohm = 0.01
 bus_voltage_step_v = {value = 0.004, unit = "V", source = "datasheet", ref = "https://www.ti.com/lit/ds/symlink/ina219.pdf"}
 shunt_voltage_step_v = {value = 0.00001, unit = "V", source = "datasheet", ref = "https://www.ti.com/lit/ds/symlink/ina219.pdf"}
 conversion_time_s = {value = 0.000532, unit = "s", source = "datasheet", ref = "https://www.ti.com/lit/ds/symlink/ina219.pdf"}

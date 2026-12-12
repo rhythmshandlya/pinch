@@ -11,10 +11,10 @@ and an offset (which spline tooth the horn landed on, measured by calibration).
 import json
 import os
 from dataclasses import dataclass, field
-from math import pi
+from math import isfinite, pi
 from pathlib import Path
 
-from crab.params import JOINT_NAMES
+from crab.params import JOINT_NAMES, servo_for
 
 # Calibration belongs to this robot, not to the code: it lives outside the install folder (which
 # deploy/install.sh overwrites on every update). PINCH_CALIBRATION overrides the place.
@@ -27,6 +27,16 @@ class NotCalibrated(RuntimeError):
 # Every joint is a Feetech bus servo on one TTL bus, and every one reports its position, load, voltage and
 # temperature: the 12 leg servos (STS3215, IDs 1..12) and the 6 arm servos (STS3032, IDs 13..18).
 SERVO_IDS = {name: i + 1 for i, name in enumerate(JOINT_NAMES)}      # 1..18, see hardware/electronics.md
+
+# Conservative operating windows for the listed variants. Verify the received SKU before physical use.
+# https://docs.waveshare.com/ST3215_Servo and https://ftservo.github.io/ftservo-wiki/products/models/st-3032-c036/main/
+_RANGES = {"STS3215M6": (4.0, 7.4), "STS3032T": (4.8, 6.0)}
+_JOINT_BY_ID = {sid: j for j, sid in SERVO_IDS.items()}
+
+
+def supply_range(sid):
+    """Permitted interval in volts. Unknown actuator IDs have no implicit rating."""
+    return _RANGES[servo_for(_JOINT_BY_ID[sid]).name]
 
 # Direction signs derived from the CAD mounting (servo horn normal vs simulator joint axis),
 # assuming a servo's position increases counter-clockwise when you look at its horn.
@@ -73,7 +83,7 @@ class Calibration:
         return p
 
     @classmethod
-    def load(cls, path=None, required=False):
+    def load(cls, path=None, required=False, *, joints=JOINT_NAMES):
         """required=True (the firmware): no calibration file is an error, never a silent default: an
         uncalibrated crab has every horn up to 7 deg off and walks badly, or pushes joints into stops."""
         p = Path(path or CAL_FILE)
@@ -81,6 +91,13 @@ class Calibration:
             if required:
                 raise NotCalibrated(f"no calibration at {p}: run robot/calibrate.py first (hardware/ASSEMBLY.md)")
             return cls()
-        d = json.loads(p.read_text())
-        return cls(sign={k: int(v) for k, v in d["sign"].items()},
-                   offset={k: float(v) for k, v in d["offset"].items()})
+        try:
+            d = json.loads(p.read_text())
+            signs, offsets = d["sign"], d["offset"]
+            if (set(signs) != set(joints) or set(offsets) != set(joints)
+                    or any(type(v) is not int or v not in (-1, 1) for v in signs.values())
+                    or any(type(v) not in (float, int) or not isfinite(v) for v in offsets.values())):
+                raise ValueError("invalid joints, directions or offsets")
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
+            raise NotCalibrated(f"invalid calibration at {p}: {exc}") from exc
+        return cls(sign=signs, offset=offsets)

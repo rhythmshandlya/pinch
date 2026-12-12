@@ -63,9 +63,11 @@ def serve(fw: "PinchFirmware", port=8080):
                     if not (0 <= start < 24 and 0 <= end < 24) or start == end:
                         return self._send({"error": "start and end must be different hours in 0-24"}, 400)
                     fw.set_quiet_hours((start, end))
-            elif self.path == "/stop":                       # emergency stop: limp at once, until /resume
+            elif self.path == "/stop":
                 fw.estop(str(data.get("why", "http"))[:80])
             elif self.path == "/resume":
+                if getattr(fw.hw.backend, "local_arm_required", False):
+                    return self._send({"error": "physical re-arm requires a local operator"}, 403)
                 fw.resume()
             else:
                 return self._send({"error": "unknown"}, 400)
@@ -74,6 +76,6 @@ def serve(fw: "PinchFirmware", port=8080):
         def log_message(self, *a):
             pass
 
-    srv = ThreadingHTTPServer(("0.0.0.0", port), H)
+    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

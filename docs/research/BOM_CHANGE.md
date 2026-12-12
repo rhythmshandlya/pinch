@@ -1,5 +1,8 @@
 # Bill of materials change: legs on STS3215, new power path (2026-11-21)
 
+> **Historical proposal.** The direct supply and charging recommendations are withdrawn.
+> See [decision 121](../DECISIONS.md) and the [hardware hold](../../hardware/electronics.md).
+
 Written for the owner. Short sentences on purpose. "ESTIMATE" means my own number, not a measured or published one.
 "UNVERIFIED" means I did not open the page or the datasheet.
 
@@ -39,9 +42,8 @@ Mini flies on, the BMS stops over-discharge and over-current by itself, and the 
 LiPo packs I wanted (2S 2200 mAh) are out of stock at robu. I bought a **prebuilt** pack so you do not have to weld or
 solder cells (beginner-safe). 2500 mAh x 7.4 V = 18.5 Wh.
 
-**Servos from the pack, not a regulator.** A full pack is 8.4 V. The servo is sold as a 7.4 V part. A regulator that holds
-7.4 V at 10 A or more would be big and hot, and the public model (BAM) already contains battery voltage and sag as part of
-the motor. Open Duck Mini does exactly this with 14 of the same servos. I accept the risk below (question 1).
+**Leg supply on hold.** The original cost model assumes a direct connection. A full pack is 8.4 V and
+the [listed servo](https://docs.waveshare.com/ST3215_Servo) has a 7.4 V upper limit.
 
 **Currents.**
 - Stall current: **2.5 A at 7.4 V** (2.0 A at 6 V). Sources: DFRobot's STS3215 page and Waveshare's ST3215 page, both opened
@@ -64,7 +66,7 @@ the motor. Open Duck Mini does exactly this with 14 of the same servos. I accept
 
 **Charging.** Dock side: a USB-C to 2S 8.4 V charger module (robu 1794300, INR 321, IP2326 class, in stock) and a USB-C
 adapter. Robot side: two spring pins, a reverse guard, a polyfuse and a 10 k NTC. This is the parts list from
-docs/research/audit/ext_runtime_power.md section 12. For the first weeks, charge with the plain 8.4 V 3 A charger (INR 449).
+docs/research/audit/ext_runtime_power.md section 12. Pack, connector and charger compatibility remain unverified.
 
 ## 3. Price comparison, old and new (INR incl. GST)
 
@@ -114,8 +116,8 @@ The bench power is the pack, not a bench supply: the Yihua bench supplies at rob
 
 1. **Servo overvoltage.** Waveshare and DFRobot list the 7.4 V servo at 4-7.4 V. A full pack is 8.4 V. Sigmanortec lists
    6-8.4 V and Evelta lists 5-8.4 V for the C044. Open Duck Mini runs a full 2S pack on 14 of them. I could not read
-   Feetech's own datasheet (the PDF would not convert). **Test on the bench first** (hold one servo at 8.4 V for an hour,
-   watch its temperature). If it fails: put an adjustable 10 A+ buck set to 7.6 V between pack and hub (not priced).
+   Feetech's own datasheet at the time. The proposed overvoltage experiment is withdrawn. Require a
+   matching part number and manufacturer limits, then review the rail at full charge and under load.
 2. **Version risk.** If ThinkRobotics' servo is not the BAM version, the public model is wrong and you do the fit
    yourself (about one day, per the earlier audit).
 3. **5 V rails drop out when the pack is nearly flat.** The AP64500 board is sold as "input 7-40 V". A 2S pack sags below
@@ -132,8 +134,7 @@ The bench power is the pack, not a bench supply: the Yihua bench supplies at rob
 
 ## 6. Open questions for the owner
 
-1. Are you happy to run the servos at up to 8.4 V (what Open Duck Mini does) if the one-hour bench test is clean? If not, I
-   add a 7.6 V regulator and the list grows.
+1. Which exact actuator and compatible supply should be costed after the electrical review?
 2. Buy 14 STS3215 from ThinkRobotics (INR 2,399.99 each, one seller), or wait for Evelta's C001 (INR 2,224.30, sold out)?
 3. Do you already own a soldering iron, multimeter and wire strippers? That takes about INR 3,070 off order 1.
 4. Do you want the dock in the first full build, or after the robot walks? It is about INR 1,200 and a CAD feature.

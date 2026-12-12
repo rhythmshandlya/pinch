@@ -1,5 +1,8 @@
 """The v2 robot's wiring as data (configs/wiring_v2.toml), the checks that keep it honest, and the circuit it makes.
 
+MODEL ONLY / HOLD. No power or charging. The raw 2S rail exceeds the candidate leg servo rating.
+The proposed dock bypasses the discharge shunt. See hardware/electronics.md for release blockers.
+
     python -m crab.wiring            # run every check, print the table of wires, exit code 1 if anything fails
 
 Part 1, the netlist: `Net(path)` loads the file, `check(net)` returns a `Report` of failures. It fails on
@@ -17,7 +20,7 @@ Part 1, the netlist: `Net(path)` loads the file, `check(net)` returns a `Report`
                more than the 5 A regulator if they all stalled at full torque, so a torque limit (electronics.toml
                arm_servo.torque_limit_permille, written into each servo by the firmware's setup) must hold their stalled
                current inside the regulator; the check refuses a missing or too-high limit
-Worst-case currents: a leg servo can stall (its locked-rotor current at the full pack) for the 2 s its overload protection
+Model assumptions for the current check only: a leg servo can stall (its locked-rotor current at the full pack) for the 2 s its overload protection
 allows, and hold the maker's printed stall torque for longer; everything upstream of the fuse is capped by the fuse's rating
 (sustained) and the BMS trip current (a stall). A wire or contact must carry the sustained figure at its rating and the stall
 figure at `ratings.transient_factor` times its rating.
@@ -894,8 +897,8 @@ def main():
         for k, t in rep.failures:
             print(f"  [{k}] {t}")
         return 1
-    print("\nWIRING CHECK PASSED: every pin once, every address free, every load powered, every wire and connector "
-          "rated for what it can see, every part wired.")
+    print("\nWIRING CHECK PASSED under the configured assumptions. MODEL ONLY / HOLD. "
+          "Do not power or charge. See hardware/electronics.md.")
     return 0
 
 

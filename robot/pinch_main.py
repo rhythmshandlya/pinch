@@ -1,6 +1,6 @@
 """Pinch's firmware: the program that runs on the robot (Radxa ZERO 3W), started by systemd at boot.
 
-    python robot/pinch_main.py                 # the real robot
+    Physical service boots disarmed. No hardware release. See docs/dev/VERIFICATION.md.
     python robot/pinch_main.py --emulate 60    # the same firmware against emulated hardware (self-test)
 
 One 50 Hz loop runs the body (robot.crab_robot.Crab: limits, speed, battery and bus checks), the mind at
@@ -11,14 +11,13 @@ run in their own threads and only hand results to the loop, so nothing slow ever
   eyes     wide camera, own thread: where am I (tray marker), how fast am I really moving (ground flow),
            my things, your face - the loop only receives the answers
   face     SSD1309 OLED, own I2C bus, own thread  sound  tones through the I2S amp (aplay)
-A small HTTP API on port 8080 lets the laptop or a phone talk to Pinch (typed speech, status):
+A loopback-only HTTP API on port 8080 accepts local requests (typed speech, status):
     POST /say {"text": "..."}   POST /touch {"gesture": "stroke"}   GET /status
 Speech understanding uses the laptop's Ollama when it's reachable (PINCH_OLLAMA=http://laptop:11434),
 and the instant keyword rules otherwise.
 
-Hardware hiccups (a NACK on I2C, a garbled servo reply) are counted and ridden out (stats["errors"]);
-only a fault that persists becomes a safety stop. `systemctl stop` (SIGTERM) sits Pinch down, turns the
-servos' torque off and saves its memory; the memory is also saved every minute.
+The controller requires fresh readings to arm. A service restart leaves physical torque off until
+a local re-arm request and new checks. HTTP cannot re-arm the robot.
 
 The code lives in robot/firmware/ (the firmware), robot/localizer.py and robot/http_api.py; this file is
 the entry point systemd runs.

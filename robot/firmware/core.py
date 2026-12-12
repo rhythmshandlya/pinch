@@ -75,6 +75,10 @@ class FirmwareCore:
         self.cliff_at = {}                   # beam -> when it last answered (self._now() clock)
         self.face_frame = None
         self.running = True
+        self._arm_request = None
+        self._recovering = False
+        if self.crab.paused:
+            self.mind.estopped = True
         self.autonomous = True               # False: the mind doesn't move the body (tests drive it)
         self.t = 0.0
         self.k = 0
@@ -161,17 +165,33 @@ class FirmwareCore:
 
     def estop(self, why="user"):
         """Emergency stop (HTTP /stop, or "freeze" said aloud): cancel what the body is doing, go limp, and do
-        nothing that moves until resume(). Senses, memory and the face keep working."""
-        self.body.cancel(force=True)
+        nothing that moves until resume(). The motion loop idles while paused."""
         self.crab.pause(why)
+        self._arm_request = None
+        self.body.cancel(force=True)
         self.mind.estopped = True
+        self.mind.request = None
+        self.mind.activity, self.mind.gen = None, None
+        self.mind.suspended, self.mind.resume_stack = None, []
         self.mind.motion_cancelled()                          # (the step it was waiting on did not happen)
         self.stats["estops"] = self.stats.get("estops", 0) + 1
 
-    def resume(self):
-        if self.crab.resume():
+    def _request_arm(self, signum, frame):
+        # A signal only queues intent. The control loop checks health and rejects superseded requests.
+        if self.running and self.crab.paused and not self.crab.stopped:
+            self._arm_request = self.crab.stop_epoch
+
+    def resume(self, *, epoch=None):
+        if self.running and self.crab.resume(epoch=epoch):
+            if not self.running or self.crab.paused:
+                self.crab.pause("re-arm interrupted")
+                return False
+            self.mind.request = None
             self.mind.estopped = False
+            self._recovering = True
             self.body.start(("pose", "stand", 1.0))           # ease back up from wherever it settled
+            return True
+        return False
 
     def step(self):
         while not self.inbox.empty():
@@ -179,15 +199,27 @@ class FirmwareCore:
         if self.mind.estop_request:                           # "emergency stop" said aloud
             self.mind.estop_request = False
             self.estop("voice")
+        epoch, self._arm_request = self._arm_request, None
+        if epoch is not None:
+            self.resume(epoch=epoch)
+        if self.crab.paused:
+            self.mind.estopped = True
+            self.crab.idle_tick()
+            self.t += DT
+            self.k += 1
+            return self.crab.q_cmd
         if not getattr(self.hw, "threaded", True):
             self._poll()
         t_work = time.perf_counter()
         if self.k % 5 == 0:
             m = self.mind
             m.world.pose = self.loc.pose()
-            m.world.battery = self._safe("battery", self.hw.battery_fraction, m.world.battery)
+            m.world.battery = self._safe("battery", self.hw.battery_fraction, 0.0)
+            self.crab._monitor_check()
             m.world.servo_temp = self.body.servo_temp = self.crab.hottest_leg_c    # the servos' present_temperature
-            if self.autonomous:
+            if self._recovering and not self.body.busy:
+                self._recovering = False
+            if self.autonomous and not self._recovering:
                 runtime.mind_step(m, self.body, DT * 5, self.t, self.recorder,
                                   on_motion=lambda mo: self.stats["motions"].append(
                                       (round(self.t, 1), mo[0], mo[1] if len(mo) > 1 else "")),
@@ -204,6 +236,7 @@ class FirmwareCore:
                 if self.recorder is not None:
                     self.recorder.step_started(self.t, back, "cliff reflex")
             gyro, grav = self.hw.backend.read_imu()          # the backend rides out IMU hiccups itself
+            self.crab._monitor_check()
             self._grav = grav
             feet = self._safe("feet", lambda: self.hw.feet_down(self.crab.state), None)
             for ev in self.bodysense.update(DT * 5, gyro, grav, feet_loaded=feet):
@@ -273,12 +306,16 @@ class FirmwareCore:
             self._saving.join()
 
     def _on_sigterm(self, signum, frame):
-        log.info("SIGTERM: sitting down, servos off, saving memory")
         self.running = False
+        self._arm_request = None
+        self.crab.stop_epoch += 1  # invalidate in-flight preflight without doing serial I/O in a signal handler
 
     def run(self, seconds=None, realtime=True):
         if threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGTERM, self._on_sigterm)
+            if getattr(self.hw.backend, "local_arm_required", False) and hasattr(signal, "SIGUSR1"):
+                signal.signal(signal.SIGUSR1, self._request_arm)
+                log.warning("Starting disarmed. A local arm request and fresh equipment checks are required.")
         if getattr(self.hw, "threaded", True):
             for f in (self._face_thread, self._cliff_thread, self._vision_thread, self._audio_thread):
                 threading.Thread(target=f, daemon=True).start()
@@ -311,6 +348,9 @@ class FirmwareCore:
                     self.hw.oled.show(self.face.ssd1309_pages())
                 except OSError:
                     pass
+        except BaseException:
+            self.crab.pause("firmware interrupted")
+            raise
         finally:
             self.running = False
             try:
@@ -347,11 +387,15 @@ class FirmwareCore:
 
     def status(self):
         m = self.mind
-        return dict(feeling=m.affect.feeling(), activity=m.activity.name if m.activity else None,
+        battery = self._safe("battery", self.hw.battery_fraction, None)
+        fault = getattr(self.hw.backend, "monitor_fault", None)
+        return dict(paused=self.crab.paused, stopped=self.crab.stopped,
+                    feeling=m.affect.feeling(), activity=m.activity.name if m.activity else None,
                     needs=m.affect.needs.as_dict(), valence=round(m.affect.valence, 3), owner=m.memory.owner_name,
                     busy=m.world.owner.busy, pose=[round(v, 3) for v in self.loc.pose()], t=round(self.t, 1),
                     pose_sigma_m=round(self.loc.sigma(), 3), stuck=self.stuck_sense.stuck,
-                    battery=round(self._safe("battery", self.hw.battery_fraction, 0.0), 2), cliff_mm=self.cliff,
+                    battery=round(battery, 2) if battery is not None else None, cliff_mm=self.cliff,
+                    monitor_fault=fault() if fault else None,
                     cliff=dict(self.cliff_reflex.states), tick_ms=self.timing(), cpu_c=self._cpu_temp(),
                     errors=dict(self.errors) | dict(getattr(self.hw.backend, "errors", {})),
                     diary=[f"{t:.0f}s {k}: {x}" for t, k, x in m.log[-8:]],

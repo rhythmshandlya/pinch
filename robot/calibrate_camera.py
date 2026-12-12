@@ -2,7 +2,7 @@
 
     sudo systemctl stop pinch                                   # the firmware holds the camera
     sudo /opt/pinch/venv/bin/python /opt/pinch/robot/calibrate_camera.py
-    sudo systemctl start pinch
+    The service starts disarmed. Physical use is on hold pending the power review.
 
 Print a checkerboard with 10 x 7 squares (9 x 6 inner corners) of 25 mm (OpenCV's standard pattern;
 any printer at 100 % scale; tape it to something flat). Hold it in front of Pinch's face and move it

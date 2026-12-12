@@ -21,8 +21,9 @@ from math import pi
 
 import numpy as np
 
+from crab.electronics import Data
 from crab.params import JOINT_NAMES
-from robot.servos import SERVO_IDS, default_sign
+from robot.servos import SERVO_IDS, default_sign, supply_range
 
 log = logging.getLogger("crab")
 
@@ -329,6 +330,8 @@ class BusBackend:
     # value; only a fault that persists this many reads in a row is treated as real.
     MAX_STALE = 10            # servo-state reads (~1 s at the firmware's 10 Hz health + feet checks)
     MAX_IO_FAILS = 25         # consecutive failed writes / IMU / battery reads
+    MAX_SENSOR_AGE = 0.30     # one 0.2 s health interval plus 0.1 s scheduling margin, pending bench timing
+    local_arm_required = False
 
     def __init__(self, port, model, imu=None, clock=None, battery=None):
         from collections import Counter
@@ -343,6 +346,7 @@ class BusBackend:
         self.errors = Counter()                   # source -> transient errors ridden out
         self._fails = Counter()                   # source -> consecutive failures right now
         self._last = {}                           # source -> last good value
+        self._sampled_at = {}
         self._stale_reads = 0
 
     def _guard(self, source, fn, fallback):
@@ -354,21 +358,70 @@ class BusBackend:
             self._fails[source] += 1
             if self._fails[source] == self.MAX_IO_FAILS:
                 log.error("%s: %d failures in a row (%s)", source, self._fails[source], e)
-            if self._fails[source] > self.MAX_IO_FAILS and source == "servo_write":
+            if source == "servo_write" and (self.local_arm_required or self._fails[source] > self.MAX_IO_FAILS):
                 raise
             return self._last.get(source, fallback)
         self._fails[source] = 0
         self._last[source] = v
         return v
 
+    def _sample(self, source, device, validate, missing):
+        """Age the actual sample, never a fallback. Invalid data invalidates the cache immediately."""
+        if device is None:
+            self._sampled_at.pop(source, None)
+            return missing
+        started = time.monotonic()
+        try:
+            value = validate(device.read())
+        except OSError:
+            self.errors[source] += 1
+            self._fails[source] += 1
+            return missing if self._expired(source) else self._last[source]
+        except (ValueError, TypeError, OverflowError):
+            self.errors[source] += 1
+            self._sampled_at.pop(source, None)
+            return missing
+        self._last[source] = value
+        self._fails[source] = 0
+        self._sampled_at[source] = started
+        return missing if self._expired(source) else value
+
+    def _expired(self, source):
+        age = time.monotonic() - self._sampled_at.get(source, float("-inf"))
+        return age >= self.MAX_SENSOR_AGE or self._fails[source] >= self.MAX_IO_FAILS
+
+    def monitor_fault(self, *, fresh=False):
+        """An arm or explicit equipment check requires a successful read from both monitors this time."""
+        for source in ("imu", "battery"):
+            if self._expired(source) or (fresh and self._fails[source]):
+                return f"{source} unavailable or stale"
+        if fresh and self._stale_reads:
+            return "servo state incomplete"
+        if self.local_arm_required:
+            if "servos" in self._last and self._expired("servos"):
+                return "servo state stale"
+            for sid, state in self._last.get("servos", {}).items():
+                low, high = supply_range(sid)
+                if not low <= state["voltage"] <= high:
+                    return f"servo {sid} supply outside its operating range"
+        return None
+
+    @staticmethod
+    def _pack(value):
+        v = float(value)
+        if not np.isfinite(v) or not 0 <= v <= 8.5:  # modelled 2S pack plus measurement margin
+            raise ValueError("invalid pack reading")
+        return v
+
     def battery_voltage(self):
-        return None if self.battery is None else self._guard("battery", self.battery.read, None)
+        return self._sample("battery", self.battery, self._pack, None)
 
     def write_positions(self, goals):
         self._guard("servo_write", lambda: self.bus.goal_positions(dict(goals)), None)
 
     def _read_bus(self):
         from robot.feetech_bus import BusError
+        started = time.monotonic()
         try:
             st = self.bus.states(self.ids)                   # one SYNC_READ for all 18 servos
         except OSError:
@@ -381,6 +434,8 @@ class BusBackend:
                     pass
         missing = [i for i in self.ids if i not in st]
         self._stale_reads = self._stale_reads + 1 if missing else 0
+        if not missing:
+            self._sampled_at["servos"] = started
         for i in missing:
             if self._stale_reads > self.MAX_STALE or i not in self._last.get("servos", {}):
                 raise BusError(f"servo(s) {missing} not answering ({self._stale_reads} reads in a row)")
@@ -391,12 +446,33 @@ class BusBackend:
     def read_state(self):
         return {i: ServoState(**s) for i, s in self._read_bus().items()}
 
+    @staticmethod
+    def _imu_vectors(pair):
+        gyro, gravity = (np.asarray(v, dtype=float) for v in pair)
+        if (gyro.shape != (3,) or gravity.shape != (3,) or not np.isfinite(gyro).all()
+                or not 0.9 <= np.linalg.norm(gravity) <= 1.1):
+            raise ValueError("invalid IMU vectors")
+        return gyro, gravity
+
     def read_imu(self):
-        if self.imu is None:
-            return np.zeros(3), np.array([0.0, 0.0, -1.0])
-        return self._guard("imu", self.imu.read, (np.zeros(3), np.array([0.0, 0.0, -1.0])))
+        return self._sample("imu", self.imu, self._imu_vectors, (np.full(3, np.nan), np.full(3, np.nan)))
+
+    def preload_hold(self, states):
+        """Replace previous goals while disarmed. SYNC_WRITE itself has no acknowledgment."""
+        self.bus.goal_positions({sid: states[sid].position for sid in self.ids})
+
+    def verify_hold(self, states):
+        for sid in self.ids:
+            expected = self.bus.model_of(sid).rad_to_raw(states[sid].position)
+            if self.bus.read(sid, "goal_position") != expected:
+                raise OSError(f"servo {sid} failed hold readback")
 
     def torque(self, enable):
+        if enable and self.local_arm_required:
+            if (reason := self.monitor_fault(fresh=True)):
+                raise OSError(reason)
+            if not all(sid in self._last.get("servos", {}) for sid in self.ids):
+                raise OSError("no fresh servo state")
         self.bus.torque(self.ids, enable)
 
     def wait(self, dt):
@@ -456,6 +532,8 @@ class BNO055:
 
     def _vec(self, reg, scale):
         raw = self.bus.read_i2c_block_data(self.ADDR, reg, 6)
+        if len(raw) != 6:
+            raise OSError("short BNO055 read")
         return np.array([int.from_bytes(bytes(raw[i:i + 2]), "little", signed=True) for i in (0, 2, 4)],
                         float) / scale
 
@@ -463,7 +541,9 @@ class BNO055:
         g = self._vec(self.GYR, 900.0)                                  # rad/s (900 LSB per rad/s)
         v = self._vec(self.GRV, 100.0)                                  # m/s^2; +9.8 on z when level:
         n = np.linalg.norm(v)                                           # the chip reports "up", we want
-        return g, (-v / n if n > 0 else np.array([0.0, 0.0, -1.0]))     # the unit vector toward the ground
+        if not 0.9 * 9.81 <= n <= 1.1 * 9.81:
+            raise ValueError("BNO055 has no valid gravity vector")
+        return g, -v / n
 
 
 class INA219:
@@ -472,7 +552,7 @@ class INA219:
     The pack voltage is bus voltage + the drop across the shunt, both measured directly, so it doesn't
     depend on the shunt's value; the current does (current() = drop / SHUNT_OHM)."""
 
-    SHUNT_OHM = 0.01          # the board's shunt resistor (R010: 10 mOhm; hardware/BOM.md - was 0.1 Ohm)
+    SHUNT_OHM = float(Data()("shunt.ohm"))
 
     def __init__(self, address=0x40, bus=None, smbus=None):
         if smbus is None:
@@ -493,7 +573,7 @@ class INA219:
         return float(bus_v + self.shunt_v())                            # pack voltage (before the shunt)
 
     def current(self):
-        """Amps drawn from the pack (+ = discharging). +-32 A range with the 10 mOhm shunt."""
+        """Amps through the monitored shunt (+ = discharging)."""
         return float(self.shunt_v() / self.SHUNT_OHM)
 
 
@@ -524,8 +604,16 @@ def RealBackend(port=None, baudrate=1_000_000, imu=True, battery=True):
     via I2C."""
     import serial
     ser = serial.Serial(port or servo_port(), baudrate=baudrate, timeout=0.02)
-    return BusBackend(ser, bus_models(), imu=BNO055() if imu else None,
-                      battery=INA219() if battery else None)
+    hw = BusBackend(ser, bus_models())
+    hw.local_arm_required = True
+    try:
+        hw.torque(False)
+        hw.imu = BNO055() if imu else None
+        hw.battery = INA219() if battery else None
+    except Exception:
+        ser.close()
+        raise
+    return hw
 
 
 class SimPhysics:

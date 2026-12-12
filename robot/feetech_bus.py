@@ -120,7 +120,9 @@ class FeetechBus:
     def _txrx(self, sid, instr, params=b"", reply=True):
         last = None
         for _ in range(self.retries + 1):
-            self.port.write(packet(sid, instr, params))
+            data = packet(sid, instr, params)
+            if self.port.write(data) != len(data):
+                raise BusError("short servo bus write")
             if not reply or sid == BROADCAST:
                 return b""
             try:
@@ -168,7 +170,7 @@ class FeetechBus:
             if not m.sync_read:                        # SCS: read one by one
                 out.update({sid: self.read(sid, name) for sid in group})
                 continue
-            self.port.write(packet(BROADCAST, SYNC_READ, bytes([addr, size]) + bytes(group)))
+            self._txrx(BROADCAST, SYNC_READ, bytes([addr, size]) + bytes(group), reply=False)
             out.update({sid: self._dec(self._status(sid), m) for sid in group})
         return out
 
@@ -199,7 +201,7 @@ class FeetechBus:
             if not m.sync_read:
                 out.update({sid: self.read_block(sid, first, last) for sid in group})
                 continue
-            self.port.write(packet(BROADCAST, SYNC_READ, bytes([a0, a1 + s1 - a0]) + bytes(group)))
+            self._txrx(BROADCAST, SYNC_READ, bytes([a0, a1 + s1 - a0]) + bytes(group), reply=False)
             try:
                 for sid in group:
                     out[sid] = self._decode_block(m, self._status(sid), a0, a1 + s1)

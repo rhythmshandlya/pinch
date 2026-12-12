@@ -1,15 +1,12 @@
 # Building Pinch
 
-The step-by-step assembly guide for the v2.1 body is written together with the build (phase 13), from the real
-parts, so every step is one that was actually done. Until then there is no guide here, on purpose: the old one
-described an earlier, smaller robot.
+> **MODEL ONLY / HOLD** - Do not order, print, wire, power or charge from this revision.
+> The v2.1 assembly sequence still needs a physical build and independent electrical review.
 
-What exists today:
-
-- **Parts and prices:** [BOM.md](BOM.md), in three orders (servo bench, bring-up, full build).
-- **Wiring:** [electronics.md](electronics.md), including the
-  [safety rules](electronics.md#safety-rules-read-before-first-power-up): read them before the first power-up.
-- **The body CAD:** [cad/v2/](../cad/v2/). Printable parts are written to `cad/out/v2/print/` (see "3D printed
-  parts" in [BOM.md](BOM.md)).
-- **Software on the Radxa:** `sudo bash deploy/install.sh`, then calibrate the servos with
-  `robot/calibrate.py` (see "On the robot" in the [README](../README.md)).
+- [Parts and prices](BOM.md) record the three historical cost groups. All three are on hold.
+- [Electrical blockers](electronics.md#safety-rules-read-before-first-power-up) cover the unsupported
+  direct battery feed, regulator range and unapproved charging path. Keep the dock unpowered.
+- [Body CAD](../cad/v2/) produces candidate parts in `cad/out/v2/print/`. Hinge alignment, display fit,
+  fastener access and battery retention must be resolved before print release.
+- Rehearse setup offline with `python robot/setup_servo.py --id 2 --rehearse`.
+  Keep torque disabled. Calibration, software installation and service restart do not authorize motion.

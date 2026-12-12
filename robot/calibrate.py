@@ -1,9 +1,13 @@
 """Calibrate the crab after assembly (and after replacing a servo). Two short steps, for all 18 servos
 (every one is a bus servo that reports its angle: legs STS3215, arms STS3032):
 
-    python robot/calibrate.py                     # 1. measure each horn's offset
-    python robot/calibrate.py --check-directions  # 2. check each servo turns the way we think
+    Hardware on hold. See docs/dev/VERIFICATION.md.
     python robot/calibrate.py --sim               # rehearse both in the simulator
+    python robot/calibrate.py --sim --profile legs-only  # ID 1..12 backbone rehearsal
+
+The default profile is always full (18). Use --profile legs-only on both calibration
+steps for the 12-servo backbone. Its separate *.legs-only.json contains no arm values
+and cannot replace the firmware's full calibration.
 
 1. Torque is switched OFF; you hold the crab in the calibration pose and press Enter. The pose is
    "everything straight": legs pointing straight out from their hip (along the arrow on the chassis),
@@ -21,11 +25,10 @@ what the other step saved. On the robot, run it with the firmware's own Python, 
     sudo /opt/pinch/venv/bin/python /opt/pinch/robot/calibrate.py   (then --check-directions)
     sudo systemctl start pinch
 
-The firmware refuses to start without this file.
+The firmware requires a full calibration. Restarting the service leaves the physical robot disarmed.
 """
 
 import argparse
-import copy
 import sys
 from math import pi
 from pathlib import Path
@@ -36,9 +39,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from crab.params import JOINT_NAMES  # noqa: E402
+from robot import servos  # noqa: E402
 from robot.servos import SERVO_IDS, Calibration  # noqa: E402
 
 CAL_POSE = np.zeros(len(JOINT_NAMES))     # "everything straight" = all joint angles 0
+PROFILES = {"full": tuple(JOINT_NAMES), "legs-only": tuple(j for j in JOINT_NAMES if SERVO_IDS[j] <= 12)}
 
 # what "+" means for each joint, in words you can see on the robot
 DIRECTION = {"coxa": "swing the foot forward (toward the face)",
@@ -53,39 +58,69 @@ def _kind(j):
     return j.split("_", 1)[1]
 
 
-def measure_offsets(backend, cal_pose=CAL_POSE, samples=10, base=None):
+def calibration_path(profile):
+    path = servos.CAL_FILE
+    return path if profile == "full" else path.with_name(f"{path.stem}.{profile}{path.suffix}")
+
+
+def select_profile(backend, profile):
+    """Select exactly the requested IDs before bus reads. Never infer a profile from missing replies."""
+    joints = PROFILES[profile]
+    if hasattr(backend, "ids"):
+        backend.ids = [SERVO_IDS[j] for j in joints]
+    return joints
+
+
+def _positions(backend, joints):
+    state = backend.read_state()
+    if getattr(backend, "_stale_reads", 0):
+        raise ValueError("stale servo feedback during calibration")
+    out = {}
+    for j in joints:
+        sid = SERVO_IDS[j]
+        if sid not in state or not np.isfinite(state[sid].position):
+            raise ValueError(f"missing or invalid calibration reading for {j} (ID {sid})")
+        out[j] = state[sid].position
+    return out
+
+
+def measure_offsets(backend, cal_pose=CAL_POSE, samples=10, base=None, *, profile="full"):
     """Every servo, robot held in cal_pose: offset = servo_angle - sign * joint_angle (averaged).
     The signs come from `base` (check_directions() fixes them)."""
-    cal = copy.deepcopy(base) if base is not None else Calibration()
-    acc = dict.fromkeys(JOINT_NAMES, 0.0)
+    if samples <= 0:
+        raise ValueError("calibration needs at least one sample")
+    joints = select_profile(backend, profile)
+    base = base if base is not None else Calibration()
+    cal = Calibration(sign={j: base.sign[j] for j in joints}, offset={})
+    acc = dict.fromkeys(joints, 0.0)
     for _ in range(samples):
-        st = backend.read_state()
-        for j in JOINT_NAMES:
-            acc[j] += st[SERVO_IDS[j]].position
+        for j, value in _positions(backend, joints).items():
+            acc[j] += value
         backend.wait(0.01)
-    for j in JOINT_NAMES:
+    for j in joints:
         cal.offset[j] = float(acc[j] / samples - cal.sign[j] * cal_pose[JOINT_NAMES.index(j)])
     return cal
 
 
-def check_directions(backend, cal, ask=input, log=print, joints=None):
+def check_directions(backend, cal, ask=input, log=print, joints=None, *, profile="full"):
     """Torque off: you bend one joint by hand in its + direction and the servo's reading must
     change the way cal.sign predicts; wrong signs are flipped. (Offsets measured in the straight
     pose stay valid: at joint angle 0 the sign doesn't enter.) Returns the flipped joints."""
+    selected = select_profile(backend, profile)
+    if set(cal.sign) != set(selected) or set(cal.offset) != set(selected):
+        raise ValueError(f"calibration does not match {profile} profile")
     flipped = []
-    for j in joints or JOINT_NAMES:
-        sid = SERVO_IDS[j]
+    for j in joints or selected:
         for _ in range(3):
-            a0 = backend.read_state()[sid].position
+            a0 = _positions(backend, selected)[j]
             ask(f"{j}: from straight, {DIRECTION[_kind(j)]} by about 20 deg, hold it, press Enter ")
-            a1 = backend.read_state()[sid].position
+            a1 = _positions(backend, selected)[j]
             d = (a1 - a0 + pi) % (2 * pi) - pi
             if abs(d) >= np.radians(5):
                 break
             log("   that servo didn't move - right joint? try again")
         else:
-            log(f"   {j}: no movement seen, skipped (check its cable and ID)")
-            continue
+            raise ValueError(f"{j}: no movement seen, direction check incomplete")
         if np.sign(d) != cal.sign[j]:
             cal.sign[j] = -cal.sign[j]
             flipped.append(j)
@@ -109,7 +144,7 @@ class SimPerson:
         return ""
 
 
-def rehearse():
+def rehearse(profile="full"):
     """Both steps against the full emulated stack (bus bytes, physics), with random horn offsets
     and two servos (a leg and an arm) the software has the wrong way round."""
     from robot.backends import emulated_bus_backend, random_horn_offsets
@@ -118,14 +153,15 @@ def rehearse():
     hw.sim.held = CAL_POSE                                       # the "person" holds the robot straight
     hw.wait(0.01)
     cal = Calibration()
-    wrong = ["FR_tibia", "R_claw"]
+    joints = PROFILES[profile]
+    wrong = [j for j in ("FR_tibia", "R_claw") if j in joints]
     for j in wrong:
         cal.sign[j] = -cal.sign[j]
-    cal = measure_offsets(hw, base=cal)
-    flipped = check_directions(hw, cal, ask=SimPerson(hw.sim), log=lambda *_: None)
-    worst = max(abs(cal.offset[j] - truth[j]) for j in JOINT_NAMES)
-    signs = cal.sign == Calibration().sign
-    print(f"horn offsets recovered for all {len(JOINT_NAMES)} servos, worst error {np.degrees(worst):.2f} deg")
+    cal = measure_offsets(hw, base=cal, profile=profile)
+    flipped = check_directions(hw, cal, ask=SimPerson(hw.sim), log=lambda *_: None, profile=profile)
+    worst = max(abs(cal.offset[j] - truth[j]) for j in joints)
+    signs = all(cal.sign[j] == servos.default_sign(j) for j in joints)
+    print(f"horn offsets recovered for all {len(joints)} servos, worst error {np.degrees(worst):.2f} deg")
     print(f"direction check flipped {flipped} (expected {wrong}); all directions right: {signs}")
     return 0 if worst < np.radians(0.5) and signs and sorted(flipped) == sorted(wrong) else 1
 
@@ -134,25 +170,28 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sim", action="store_true", help="rehearse in simulation with random horn offsets")
     ap.add_argument("--check-directions", action="store_true", help="step 2: servo directions")
+    ap.add_argument("--profile", choices=PROFILES, default="full")
     a = ap.parse_args()
     if a.sim:
-        return rehearse()
+        return rehearse(a.profile)
     from robot.backends import RealBackend
-    hw = RealBackend()
+    path = calibration_path(a.profile)
+    cal = Calibration.load(path, required=a.check_directions, joints=PROFILES[a.profile])
+    hw = RealBackend(imu=False, battery=False)
+    joints = select_profile(hw, a.profile)
     hw.torque(False)
-    cal = Calibration.load()
     if a.check_directions:
         input("Torque is OFF. Put the crab in the straight calibration pose, then press Enter... ")
-        flipped = check_directions(hw, cal)
+        flipped = check_directions(hw, cal, profile=a.profile)
         print("all servos turn the expected way" if not flipped else f"fixed: {', '.join(flipped)}")
     else:
         input("Torque is OFF. Hold the crab in the calibration pose (see the top of this file), then press Enter... ")
-        cal = measure_offsets(hw, base=cal)
-        for j in JOINT_NAMES:
+        cal = measure_offsets(hw, base=cal, profile=a.profile)
+        for j in joints:
             print(f"  {j:18s} offset {np.degrees(cal.offset[j]):7.2f} deg")
             if abs(cal.offset[j]) > np.radians(20):
                 print("    ! more than 20 deg: was that horn mounted a few spline teeth off? (see assembly guide)")
-    print(f"saved {cal.save()}")
+    print(f"saved {cal.save(path)}")
     return 0
 
 

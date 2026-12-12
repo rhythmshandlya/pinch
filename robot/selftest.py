@@ -168,7 +168,7 @@ def main():
         setup(FeetechBus(new, m), 12, log=lambda *_: None)
         s = new.servos[12]
         check(f"{mname}: setup_servo flow on a brand-new servo", s._get("p_gain") == 32 and s.mem[m.reg['lock'][0]] == 1
-              and s._get("goal_position") == m.centre)
+              and s._get("torque_enable") == 0)
 
     from robot.backends import bus_models
     mixed = bus_models()
@@ -300,14 +300,12 @@ def main():
     ina = INA219(smbus=FakeIna({0x02: bus_reg, 0x01: 5000}))    # + 50 mV across the shunt
     check("battery monitor driver: pack voltage from the INA219 registers", abs(ina.read() - 7.45) < 0.005,
           f"{ina.read():.3f} V")
-    check("...and the current through its 10 mOhm shunt (50 mV -> 5 A)", abs(ina.current() - 5.0) < 1e-6
-          and INA219.SHUNT_OHM == 0.01, f"{ina.current():.2f} A")
+    check("...and the signed current through its 2 mOhm shunt (synthetic 50 mV -> 25 A)",
+          abs(ina.current() - 25.0) < 1e-6 and INA219.SHUNT_OHM == 0.002, f"{ina.current():.2f} A")
     from robot.setup_servo import voltage_limits
     leg_lim, arm_lim = voltage_limits(SERVO_IDS["FL_femur"]), voltage_limits(SERVO_IDS["L_claw"])
-    v_full = 2 * 4.2                                                  # a fully charged 2S pack: the legs' supply
-    check("servo setup: leg limits take a full 2S pack, arm limits the STS3032's rated 4.8-6 V on the 5 V rail",
-          leg_lim[0] / 10 > v_full and leg_lim[1] / 10 < PARAMS.battery_stop
-          and arm_lim[0] / 10 <= 6.0 and arm_lim[1] / 10 < 5.0 < arm_lim[0] / 10,
+    check("servo setup: reject a full raw 2S pack on the 7.4 V leg variant and enforce 4.8-6 V on the arms",
+          leg_lim == (74, 55) and arm_lim == (60, 48),
           f"legs {leg_lim[1] / 10:g}-{leg_lim[0] / 10:g} V, arms {arm_lim[1] / 10:g}-{arm_lim[0] / 10:g} V")
     m = MODELS["sts3215"]
     written = {}

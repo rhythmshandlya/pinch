@@ -167,7 +167,9 @@ class RealHardware:
 
     def battery_fraction(self):
         v = self.backend.battery_voltage()
-        return 1.0 if v is None else float(np.clip((v - 6.4) / (8.4 - 6.4), 0, 1))
+        if v is None or not np.isfinite(v):
+            raise OSError("pack monitor unavailable")
+        return float(np.clip((v - 6.4) / (8.4 - 6.4), 0, 1))
 
     def feet_down(self, state_fn=None):
         """Feet carrying weight, from the thigh servos' load (a lifted crab's legs hang slack). state_fn: the
